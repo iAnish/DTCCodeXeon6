@@ -145,6 +145,16 @@ docker compose up -d vllm && docker compose logs vllm | grep -m5 -i "amx"
 #    look for implementations such as "brg_matmul:avx512_core_amx" — then set ONEDNN_VERBOSE back to 0
 ```
 
+### Verify that Intel® Extension for Scikit-learn (oneDAL) is used
+```bash
+docker compose exec api python scripts/check_sklearnex.py            # versions + which estimators run on oneDAL
+docker compose exec api python scripts/check_sklearnex.py --compare  # + training time, stock vs oneDAL
+```
+Expected: `✓ 4/4 estimators run on oneDAL`, with RandomForestClassifier, KMeans, PCA and
+LinearRegression coming from `sklearnex.*` modules. The Platform page shows *✓ patch_sklearn()
+active · 4 estimators on oneDAL*. The image build runs the same check (`--strict`) and stops if
+oneDAL is not active, so a broken environment cannot reach the demo.
+
 ### Develop without Docker or the 9B model
 ```bash
 cd api
@@ -217,6 +227,88 @@ python tools/fleet_simulator.py --csv fleet.csv --elm-log elm327.log            
 The console prints one status line per tick (vehicles online, uploads, buffered readings, latency)
 and a fleet table every 30 s (state, speed, RPM, load, coolant, LTFT, MAF, voltage, fault %, codes).
 For a demo, start it 30–60 minutes before going live so faults and codes have developed.
+
+## Benchmarking Gemma 2 9B Instruct
+
+`tools/llm_benchmark.py` measures how fast the diagnosis LLM answers, and records CPU and RAM while
+it runs. It talks to the same OpenAI-compatible endpoint the API uses, so it works for vLLM on
+Xeon 6 (`:8000/v1`) and for OpenVINO Model Server on the Core Ultra AI PC (`:8000/v3`).
+
+**Run it on the Xeon 6 host** (where the `fleet-vllm` container runs), after the model is loaded
+(`curl localhost:8000/v1/models`):
+```bash
+cd xeon6-server
+./tools/run_llm_benchmark.sh --quick                       # smoke test, about 2 minutes
+./tools/run_llm_benchmark.sh                               # concurrency 1, 2, 4, 8 with DTC-diagnosis prompts
+./tools/run_llm_benchmark.sh --concurrency 1,4,8,16 --dataset synthetic --input-len 1024 \
+                             --max-tokens 256 --ignore-eos --slo-ttft-ms 3000 --slo-tpot-ms 200
+```
+The wrapper creates `tools/.venv-bench` with `psutil` and `matplotlib` on first use, tracks the
+`vllm` processes and `docker stats fleet-vllm`, and writes to `bench_results/gemma_xeon6_<time>/`.
+Without the wrapper: `pip install -r tools/requirements-bench.txt`, then
+`python3 tools/llm_benchmark.py --base-url http://localhost:8000/v1 --docker-container fleet-vllm`.
+
+**Metrics** (per concurrency level, each latency as mean / p50 / p90 / p95 / p99 / min / max / std):
+
+| Metric | Meaning |
+|---|---|
+| **TTFT** | Time to first token: queueing + prefill of the prompt. What a user waits before text appears. |
+| **TPOT** | Time per output token after the first: (last − first token time) / (tokens − 1). The decode speed one user sees. |
+| **ITL** | Inter-token latency between consecutive streamed chunks (shows jitter / stalls). |
+| **E2E latency** | Request sent → last token. |
+| **Output tokens/s** | All output tokens / wall time: server generation throughput. |
+| **Input tokens/s, total tokens/s** | Prompt tokens (prefill) and prompt + output tokens per second. |
+| **Requests/s** | Completed requests per second. |
+| **Decode / prefill speed per request** | Output tokens/s seen by one request; prompt tokens / TTFT. |
+| **Goodput, SLO attainment** | Requests/s (and %) meeting `--slo-ttft-ms` and `--slo-tpot-ms`. |
+| **Success rate** | Successful / sent requests, with the first errors listed. |
+| **CPU** | System CPU % mean and peak, busiest single core, load average. |
+| **RAM** | System RAM in use (GB and %) mean and peak, swap, idle baseline before the run. |
+| **LLM process** | CPU cores and resident memory (RSS) of the vLLM / OVMS processes, plus `docker stats` CPU % and memory of the container. |
+
+Token counts come from the server's `usage` field (`stream_options.include_usage`, supported by
+vLLM and OVMS), so they are exact Gemma tokens. If a server rejects that option, the script retries
+without it and counts streamed chunks instead (marked in the report).
+
+**Options**
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--base-url` | `http://localhost:8000/v1` | vLLM `…/v1`, OVMS `…/v3` |
+| `--model` | `gemma-2-9b-it` | Served model name |
+| `--dataset` | `dtc` | `dtc`: prompts shaped like the API's diagnosis prompt (evidence + retrieved manual text + JSON schema). `synthetic`: about `--input-len` tokens of text |
+| `--prompts-file` | – | Your own prompts: one per line, or JSONL with `prompt` / `messages` |
+| `--max-tokens`, `--ignore-eos` | 256, off | Output length; `--ignore-eos` always generates `--max-tokens` (fixed length for fair comparisons) |
+| `--concurrency` | `1,2,4,8` | Concurrency levels (closed loop: N requests always in flight) |
+| `--num-requests` | max(8, 4 × concurrency) | Requests per level |
+| `--request-rate` | – | Open loop instead: Poisson arrivals at this many requests/s |
+| `--warmup` | 2 | Unmeasured warm-up requests |
+| `--slo-ttft-ms`, `--slo-tpot-ms` | – | SLOs for goodput |
+| `--sample-interval`, `--idle-seconds` | 0.5, 3 | CPU/RAM sampling period; idle baseline before the run |
+| `--proc-match`, `--docker-container` | `vllm,ovms`, – | Processes / containers to attribute CPU and memory to |
+| `--no-monitor` | off | Skip CPU/RAM (use when running the benchmark from another machine) |
+| `--quick` | off | Concurrency 1,2 · 4 requests · 64 tokens |
+
+**Output** (`bench_results/gemma_xeon6_<time>/`): `report.md` (tables ready for a slide),
+`summary.csv` / `summary.json` (one row per level, every metric), `requests.csv` (each request),
+`resources.csv` (CPU/RAM time series) and, with matplotlib, `latency_throughput.png` and
+`resources.png`. The console prints a summary table like:
+```
+level       ok/req   req/s  out tok/s  tot tok/s  TTFT p50  TTFT p99  TPOT p50  TPOT p99  ITL p50 E2E p50 s E2E p99 s CPU% avg CPU% max  RAM GB LLM cores
+c=1          8/8      …          …          …          …         …         …         …        …         …         …        …        …       …         …
+```
+
+**Tips for meaningful numbers**
+* Keep the API's automatic diagnoses from competing with the benchmark: stop the simulator, or set
+  `AUTO_DIAGNOSE=false` while benchmarking.
+* Compare runs with `--ignore-eos` and fixed `--input-len`/`--max-tokens`; DTC prompts are realistic
+  but their outputs vary in length.
+* To confirm AMX during the run: `docker compose logs vllm | grep -i amx`, or the
+  `ONEDNN_VERBOSE` check in *Verify that AMX is used*.
+* vLLM's built-in benchmark is a good cross-check (flags vary by version, see `vllm bench serve --help`):
+  `docker exec fleet-vllm vllm bench serve --backend openai-chat --base-url http://localhost:8000
+  --endpoint /v1/chat/completions --model google/gemma-2-9b-it --served-model-name gemma-2-9b-it
+  --dataset-name random --random-input-len 1024 --random-output-len 256 --num-prompts 64 --max-concurrency 8`
 
 ## Intel® Core™ Ultra AI PC edition
 
@@ -310,6 +402,10 @@ All settings are environment variables; `.env.example` documents the common ones
 `OV_ML_DEVICES`, `OV_BATCH`, `OV_CACHE_DIR`, `RF_TREES`, `RF_MAX_DEPTH`, `LLM_DEVICE`.
 
 ## Security notes
+
+To show the dashboard to people outside your network (for example during the talk), see
+[*Share the dashboard publicly with ngrok*](../fleet-dashboard/README.md#share-the-dashboard-publicly-with-ngrok).
+
 * Set `INGEST_API_KEY` and `READ_API_KEY` outside a closed lab network, and put the API behind
   HTTPS (a reverse proxy) before it carries real fleet data. VINs and locations are personal data in
   many jurisdictions.
@@ -321,11 +417,16 @@ Gemma 2 is provided under Google's **Gemma Terms of Use**, which allow commercia
 subject to the Gemma Prohibited Use Policy. Review it before production use.
 
 ## Testing status
-The API, oneDAL analytics, retrieval, automatic diagnosis queue, SSE stream and the fleet simulator
+The API, the analytics (on stock scikit-learn there), retrieval, automatic diagnosis queue, SSE stream and the fleet simulator
 were run end to end against a mock OpenAI-compatible LLM endpoint (`tools/mock_llm.py`). The Docker
 images and the real Gemma 2 9B on vLLM CPU were **not** run in the build environment, so do a full
 rehearsal on the Xeon 6 host before the talk. If vLLM rejects a Gemma-specific option on your
 hardware, the API keeps working with the rule-based fallback while you adjust the `command:` flags.
+
+`tools/llm_benchmark.py` was tested against streaming mock endpoints (plain and chunked SSE, with
+and without `usage`), not against Gemma itself. Intel Extension for Scikit-learn could not be
+installed in the build environment either: `scripts/check_sklearnex.py` and the Docker build check
+confirm it on your machine.
 
 ## Troubleshooting
 | Symptom | Fix |
@@ -334,5 +435,6 @@ hardware, the API keeps working with the rule-based fallback while you adjust th
 | `vllm` is OOM-killed | Lower `VLLM_CPU_KVCACHE_SPACE` or `VLLM_MAX_NUM_SEQS`; check `free -g`. |
 | 401/403 downloading the model | Accept the Gemma licence on Hugging Face; check `HF_TOKEN`. |
 | Diagnoses say "Rule-based fallback" | vLLM is not ready: `docker compose logs vllm`, `curl localhost:8000/v1/models`. |
-| Platform page shows "stock scikit-learn" | `scikit-learn-intelex` failed to import; rebuild the API image and check its logs. |
+| Platform page: "stock scikit-learn … No module named 'distutils'" | Python 3.12 removed `distutils`, and daal4py falls back to it when `packaging` is missing. `requirements.txt` now installs `packaging` and `setuptools`: rebuild with `docker compose build --no-cache api && docker compose up -d api` (natively: `pip install -U packaging setuptools scikit-learn-intelex`). The build now stops if oneDAL is not active. |
+| Platform page shows "stock scikit-learn" for another reason | Run `docker compose exec api python scripts/check_sklearnex.py`: it prints versions, the full error and which estimators run on oneDAL. |
 | Android app cannot connect | Phone and server on the same network? Allow port 8080 in the firewall (`sudo ufw allow 8080`). |

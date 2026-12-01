@@ -1,0 +1,14 @@
+.env
+__pycache__/
+*.pyc
+.DS_Store
+# Core Ultra AI PC, native Windows install (coreultra-aipc/windows)
+coreultra-aipc/.venv-win/
+coreultra-aipc/.venv-convert/
+coreultra-aipc/ovms/
+coreultra-aipc/data/
+coreultra-aipc/models/
+# LLM benchmark output and its helper environment
+bench_results/
+**/bench_results/
+xeon6-server/tools/.venv-bench/

@@ -1,0 +1,3 @@
+# For llm_benchmark.py (the script itself only needs the Python standard library)
+psutil>=5.9        # CPU / RAM / LLM-process sampling (required on Windows; Linux falls back to /proc)
+matplotlib>=3.8    # optional: PNG charts in the results folder

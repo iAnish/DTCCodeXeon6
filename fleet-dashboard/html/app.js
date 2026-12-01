@@ -570,7 +570,7 @@
           <dl class="kv">${Object.entries(c.flags).map(([k, v]) => `<dt class="mono">${esc(k)}</dt><dd>${flag(v)}</dd>`).join("")}</dl></div>
         <div class="stack">
           <div class="panel"><header><h2>Classical ML ${mb.requested === "openvino" ? "training" : ""} · oneDAL</h2><span class="badge">Intel® Extension for Scikit-learn</span></header>
-            <dl class="kv"><dt>Acceleration</dt><dd>${o.enabled ? '<span class="check">✓ patch_sklearn() active</span>' : `<span class="cross">✗ stock scikit-learn</span> <span class="muted small">${esc(o.error || "")}</span>`}</dd>
+            <dl class="kv"><dt>Acceleration</dt><dd>${o.enabled && !o.error ? `<span class="check">✓ patch_sklearn() active</span> <span class="muted small">${esc(o.patched_estimators ?? "")} estimators on oneDAL</span>` : `<span class="cross">✗ stock scikit-learn</span> <span class="muted small">${esc(o.error || "")}</span>${o.hint ? `<br><span class="small" style="color:var(--amber)">Fix: ${esc(o.hint)}</span>` : ""}`}</dd>
             <dt>scikit-learn-intelex</dt><dd>${esc(o.version || "–")}</dd><dt>oneDAL runtime</dt><dd>${esc(o.onedal_version || "–")}</dd>
             ${Object.entries(o.estimators || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono small">${esc(v)}</dd>`).join("")}
             <dt>Training</dt><dd>${esc(ms.n_train)} samples in ${n(ms.train_ms, 0)} ms (${esc(ms.source)})</dd>

@@ -7,5 +7,10 @@ requests>=2.32
 # Classical ML on oneDAL: Intel(R) Extension for Scikit-learn pulls in a
 # compatible scikit-learn and the oneDAL runtime (daal) wheels.
 scikit-learn-intelex>=2025.0
+# daal4py (inside scikit-learn-intelex) imports packaging.version and, if `packaging` is missing,
+# falls back to distutils - which Python 3.12 removed. The slim Python images ship neither, so
+# without these two lines patch_sklearn() fails with "No module named 'distutils'".
+packaging>=23.0
+setuptools>=70
 numpy>=1.26
 joblib>=1.4

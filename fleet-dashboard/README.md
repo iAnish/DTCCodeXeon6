@@ -45,6 +45,82 @@ python3 dev_server.py --api http://localhost:8080 --port 3000
 ```
 `dev_server.py` serves `html/` and proxies `/api/*` (including the SSE stream) to the API.
 
+## Share the dashboard publicly with ngrok
+
+[ngrok](https://ngrok.com) gives the dashboard a public HTTPS address without opening any inbound
+port: the ngrok agent on your server makes an outbound connection, and ngrok's edge forwards visitors
+through it. This is useful when the server sits in a private network (for example a Xeon 6 you reach
+over an SSH tunnel) and other people need to open the dashboard during the talk.
+
+Only the dashboard port (**3000**) needs to be exposed. nginx (or `dev_server.py`) proxies `/api`
+and the live event stream to the API, so the browser needs nothing else.
+
+> **Protect it.** Anyone with the link can see the fleet and trigger actions (diagnose, retrain,
+> work orders). `READ_API_KEY` does not help here, because the dashboard hands it to every browser in
+> `config.js`. Use ngrok's Basic Auth policy (step 4) for anything beyond a short demo.
+
+**1. Account and token.** Sign up at <https://dashboard.ngrok.com>, then copy your authtoken from
+*Getting Started → Your Authtoken*.
+
+**2. Install the agent on the machine that runs the dashboard** (the Xeon 6 server, or the AI PC):
+* **Ubuntu / Debian** (Xeon 6, Core Ultra on Linux):
+  ```bash
+  curl -sSL https://ngrok-agent.s3.amazonaws.com/ngrok.asc \
+    | sudo tee /etc/apt/trusted.gpg.d/ngrok.asc >/dev/null \
+    && echo "deb https://ngrok-agent.s3.amazonaws.com buster main" \
+    | sudo tee /etc/apt/sources.list.d/ngrok.list \
+    && sudo apt update && sudo apt install ngrok
+  ```
+* **Windows 11** (Core Ultra AI PC): install *ngrok* from the Microsoft Store, or download the zip from
+  <https://download.ngrok.com> and unpack `ngrok.exe` into a folder on your PATH.
+* **Docker, nothing installed** (Linux host): see step 6.
+
+**3. Save the token once:**
+```bash
+ngrok config add-authtoken <YOUR_AUTHTOKEN>
+```
+
+**4. Start the tunnel** with a username and password. Edit the password in
+`fleet-dashboard/ngrok/basic-auth.yml` first, then, from the repository root:
+```bash
+ngrok http 3000 --traffic-policy-file fleet-dashboard/ngrok/basic-auth.yml
+```
+ngrok prints a *Forwarding* line such as `https://<random-name>.ngrok-free.app -> http://localhost:3000`.
+Share that HTTPS address; the browser asks for the username and password once.
+For a quick test without a password: `ngrok http 3000`.
+
+**5. Keep the same address** (recommended for the talk, so the link on your slide keeps working):
+reserve a free static domain under *Domains* in the ngrok dashboard, then
+```bash
+ngrok http 3000 --url https://<your-reserved-domain> --traffic-policy-file fleet-dashboard/ngrok/basic-auth.yml
+```
+
+**6. Run it in the background on the server**, so it survives closing your SSH session:
+```bash
+# with tmux
+tmux new -d -s ngrok 'ngrok http 3000 --url https://<your-reserved-domain> --traffic-policy-file fleet-dashboard/ngrok/basic-auth.yml'
+# or as a Docker container (host networking, so localhost:3000 is the dashboard)
+docker run -d --name fleet-ngrok --restart unless-stopped --net=host \
+  -e NGROK_AUTHTOKEN=<YOUR_AUTHTOKEN> -v "$PWD/fleet-dashboard/ngrok:/policy:ro" \
+  ngrok/ngrok:latest http 3000 --url https://<your-reserved-domain> --traffic-policy-file /policy/basic-auth.yml
+```
+On Windows, run the step 4/5 command in its own PowerShell window next to the three Fleet Insight
+windows (`ngrok.exe http 3000 --traffic-policy-file fleet-dashboard\ngrok\basic-auth.yml`).
+
+**7. Check and stop.** The agent's local inspector at <http://127.0.0.1:4040> lists every request
+(useful to see whether `/api/v1/stream` is connected). Stop with Ctrl+C, `tmux kill-session -t ngrok`
+or `docker rm -f fleet-ngrok`; the public address stops working at once.
+
+**Notes**
+* Run ngrok on the server rather than on your laptop at the end of an SSH tunnel; otherwise
+  every visitor's traffic goes through your laptop and stops when the tunnel closes.
+* On the free plan, visitors may first see an ngrok warning page; they click *Visit Site* once.
+* The live updates (Server-Sent Events) work through ngrok; nothing else needs configuring.
+* **Android app over the internet (optional):** set `INGEST_API_KEY` on the server, start a second
+  endpoint for the API (`ngrok http 8080`, or use a second reserved domain) and enter that HTTPS
+  address and key in the app's settings. How many endpoints you can run at once depends on your
+  ngrok plan.
+
 ## Configuration (environment variables)
 
 | Variable | Default | Meaning |
@@ -65,6 +141,8 @@ python3 dev_server.py --api http://localhost:8080 --port 3000
 nginx 1.27 (alpine) · vanilla JavaScript (ES2020) · SVG. No third-party JS libraries.
 
 ## Troubleshooting
+* **ngrok shows 502 / "failed to establish a connection to the upstream"**: nothing answers on
+  port 3000 on the machine running ngrok. Check `curl -I http://localhost:3000` there first.
 * **“Reconnecting” badge**: the SSE stream is blocked. Check that any proxy in front of nginx doesn't
   buffer `text/event-stream`. The vehicle page falls back to polling while a diagnosis runs.
 * **“Could not load this view – Bad Gateway … could not reach the API at …”** (HTTP 502): the
@@ -77,9 +155,9 @@ nginx 1.27 (alpine) · vanilla JavaScript (ES2020) · SVG. No third-party JS lib
   ```
   | nginx log says | Cause | Fix |
   |---|---|---|
-  | `api could not be resolved` | Dashboard and API were started as **separate compose projects**, so they are on different Docker networks | Run both from the repository root (`docker compose down` in each folder, then `docker compose up -d --build` at the root), or join the networks: `docker network connect fleet-insight_default fleet-dashboard` |
+  | `api could not be resolved` | Dashboard and API were started as **separate compose projects**, so they are on different Docker networks | Join the server's network: `docker compose -f docker-compose.yml -f docker-compose.join-server.yml up -d` (survives restarts), or run both from the repository root |
   | `connect() failed (111: Connection refused)` | `API_UPSTREAM` points at `localhost`, or at a host where nothing listens | The API runs on this host outside the dashboard's network: set `API_UPSTREAM=http://host.docker.internal:8080` in `.env`, then `docker compose up -d` (the API must listen on `0.0.0.0`) |
-  | `No route to host` / `timed out` | Host firewall blocks the Docker bridge | Allow it, or use the Python server below |
+  | `No route to host` / `timed out`, or `host.docker.internal` refused while `curl localhost:8080` works on the host | The API listens on `127.0.0.1` only (e.g. `uvicorn` without `--host 0.0.0.0`), or the host firewall blocks the Docker bridge | API in Docker: use `docker-compose.join-server.yml`. API outside Docker: restart it with `--host 0.0.0.0`, or use the Python server below |
   
   With the API on the same machine, the simplest alternative is the Python server, with no
   Docker at all: `python3 dev_server.py --api http://127.0.0.1:8080 --port 3000`.

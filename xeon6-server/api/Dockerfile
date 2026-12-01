@@ -13,6 +13,10 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY app ./app
 COPY knowledge ./knowledge
+COPY scripts ./scripts
+
+# Fail the build if Intel Extension for Scikit-learn cannot patch scikit-learn (oneDAL inactive).
+RUN python scripts/check_sklearnex.py --strict
 
 RUN useradd --create-home --uid 10001 fleet && mkdir -p /data && chown -R fleet /data /app
 USER fleet

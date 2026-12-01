@@ -23,9 +23,9 @@ into prioritised, plain-English maintenance actions:
 | Folder | App | README |
 |---|---|---|
 | [`android-obd-app/`](android-obd-app/) | Android app (Kotlin, Jetpack Compose): ELM327 over Bluetooth, live home screen, local buffer, configurable sync to Xeon 6 or Core Ultra | [README](android-obd-app/README.md) |
-| [`xeon6-server/`](xeon6-server/) | Python server in Docker: ingest API, oneDAL analytics with Intel® Extension for Scikit-learn, Gemma 2 9B on `vllm/vllm-openai-cpu:v0.26.0`, REST + SSE; plus a Core Ultra profile, a physics-based real-time OBD-II fleet simulator and a mock LLM | [README](xeon6-server/README.md) |
+| [`xeon6-server/`](xeon6-server/) | Python server in Docker: ingest API, oneDAL analytics with Intel® Extension for Scikit-learn, Gemma 2 9B on `vllm/vllm-openai-cpu:v0.26.0`, REST + SSE; plus a Core Ultra profile, a physics-based real-time OBD-II fleet simulator, a Gemma inference benchmark and a mock LLM | [README](xeon6-server/README.md) |
 | [`coreultra-aipc/`](coreultra-aipc/) | **Intel Core Ultra AI PC** edition, in Docker on Ubuntu 24.04 or **natively on Windows 11 (no Docker)**: Gemma 2 9B INT4 on the **GPU** (OpenVINO Model Server), classical-ML inference compiled with OpenVINO for the **NPU**, API on the **CPU**; same API and dashboard; OpenVINO model-conversion guide | [README](coreultra-aipc/README.md) |
-| [`fleet-dashboard/`](fleet-dashboard/) | HTML/JS dashboard in an nginx container: fleet status, drill-down, live readings, AI diagnoses, work orders, platform info | [README](fleet-dashboard/README.md) |
+| [`fleet-dashboard/`](fleet-dashboard/) | HTML/JS dashboard in an nginx container: fleet status, drill-down, live readings, AI diagnoses, work orders, platform info; ngrok guide for public access | [README](fleet-dashboard/README.md) |
 
 ## Quick start (one Intel Xeon 6 host)
 ```bash
@@ -40,6 +40,24 @@ python3 xeon6-server/tools/fleet_simulator.py --url http://<host>:8080   # optio
 
 Then build the Android app in Android Studio, set the server URL in its Settings, and connect the dongle,
 or tap **Demo vehicle**.
+
+## Benchmark Gemma 2 9B Instruct
+`xeon6-server/tools/llm_benchmark.py` measures TTFT, TPOT, inter-token latency, end-to-end latency,
+request and token throughput, goodput and percentiles across concurrency levels, and records CPU and
+RAM (system, LLM processes and container) while it runs:
+```bash
+./xeon6-server/tools/run_llm_benchmark.sh --quick          # Xeon 6 host, vLLM (then without --quick)
+PROFILE=coreultra ./xeon6-server/tools/run_llm_benchmark.sh # Core Ultra on Linux, OVMS
+powershell -ExecutionPolicy Bypass -File coreultra-aipc\windows\benchmark-llm.ps1   # Core Ultra on Windows 11
+```
+Details: [Benchmarking Gemma 2 9B Instruct](xeon6-server/README.md#benchmarking-gemma-2-9b-instruct).
+
+## Share the dashboard publicly (ngrok)
+On the server: `ngrok config add-authtoken <token>`, edit the password in
+`fleet-dashboard/ngrok/basic-auth.yml`, then
+`ngrok http 3000 --traffic-policy-file fleet-dashboard/ngrok/basic-auth.yml` and share the HTTPS
+address it prints. Install steps, a fixed address for your slides and running it in the background:
+[Share the dashboard publicly with ngrok](fleet-dashboard/README.md#share-the-dashboard-publicly-with-ngrok).
 
 ## Software used (summary)
 | Layer | Software |

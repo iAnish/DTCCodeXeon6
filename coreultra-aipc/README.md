@@ -145,6 +145,18 @@ To watch the NPU work, its busy counter grows during scoring:
 * **Android app:** Settings → *Intel Core Ultra* → `http://<ai-pc-ip>:8080`.
 * **Simulator:** `python ../xeon6-server/tools/fleet_simulator.py --url http://localhost:8080 --vehicles 20`
 
+### Benchmark Gemma 2 9B on the GPU
+```bash
+cd coreultra-aipc
+PROFILE=coreultra ../xeon6-server/tools/run_llm_benchmark.sh --quick      # then without --quick
+```
+It measures TTFT, TPOT, inter-token and end-to-end latency, throughput, goodput and percentiles at
+concurrency 1, 2, 4, 8 against OVMS (`:8000/v3`), and records CPU/RAM of the system, the `ovms`
+processes and the `fleet-ovms` container. Use `--concurrency 1,2,4` on smaller AI PCs. All metrics
+and options: [Benchmarking Gemma 2 9B Instruct](../xeon6-server/README.md#benchmarking-gemma-2-9b-instruct).
+To show the dashboard outside your network, see
+[Share the dashboard publicly with ngrok](../fleet-dashboard/README.md#share-the-dashboard-publicly-with-ngrok).
+
 ---
 
 ## 4. OpenVINO model conversion
@@ -301,6 +313,8 @@ All the server settings documented in `xeon6-server/README.md` (`AUTO_DIAGNOSE`,
 | `windows/start-llm.ps1`, `start-api.ps1`, `start-dashboard.ps1` | Start one part |
 | `windows/convert-gemma.ps1` | Gemma → OpenVINO IR INT4 on Windows (same settings as the Linux script) |
 | `windows/export-ml.ps1` | Export, benchmark and compare the classical-ML IR on Windows |
+| `windows/benchmark-llm.ps1` | Benchmark Gemma 2 9B on OVMS with CPU/RAM sampling (Windows) |
+| `../xeon6-server/tools/llm_benchmark.py`, `run_llm_benchmark.sh` | LLM benchmark (all platforms) and its Linux wrapper |
 
 ## 7. Software used
 
@@ -683,3 +697,36 @@ added to the `Set-ApiEnvironment` function in `windows\_common.ps1`. Linux-only 
 | Hugging Face warning about symlinks | Harmless (the cache uses copies). Enable *Developer Mode* in Windows settings to remove it. |
 | Gemma conversion stops with MemoryError | Increase the page file (section 10.6) and close other apps. |
 | Dashboard opens but stays empty | Check the API window for errors and <http://localhost:8080/api/v1/health>. |
+
+### 10.10 Benchmark Gemma 2 9B on the GPU (Windows)
+
+With the LLM window running and Gemma loaded:
+```powershell
+cd C:\fleet\dtc-fleet-insight\coreultra-aipc
+powershell -ExecutionPolicy Bypass -File .\windows\benchmark-llm.ps1 --quick     # about 2 minutes
+powershell -ExecutionPolicy Bypass -File .\windows\benchmark-llm.ps1             # concurrency 1, 2, 4
+powershell -ExecutionPolicy Bypass -File .\windows\benchmark-llm.ps1 --dataset synthetic --input-len 1024 --max-tokens 256 --ignore-eos
+```
+The first run installs `psutil` and `matplotlib` into `.venv-win`. The script sends DTC-diagnosis
+prompts to OVMS (`http://127.0.0.1:8000/v3`) and reports TTFT, TPOT, inter-token latency, end-to-end
+latency, requests/s, output/input/total tokens/s, goodput and their percentiles, plus system CPU %,
+RAM and the CPU cores and memory used by `ovms.exe`. Results go to
+`coreultra-aipc\bench_results\gemma_windows_<time>\` (`report.md`, CSV, JSON and PNG charts). Every
+option is described in [Benchmarking Gemma 2 9B Instruct](../xeon6-server/README.md#benchmarking-gemma-2-9b-instruct).
+
+`psutil` sees the CPU and RAM. GPU and NPU load are not exposed to Python on Windows, so keep Task
+Manager's *GPU 0* graph open during the run (the *Compute* or *3D* engine shows OpenVINO's work).
+Stop the simulator first so automatic diagnoses don't compete with the benchmark.
+
+### 10.11 Share the dashboard publicly (ngrok)
+
+Install *ngrok* from the Microsoft Store (or unpack `ngrok.exe` from <https://download.ngrok.com>),
+then in a new PowerShell window:
+```powershell
+ngrok config add-authtoken <YOUR_AUTHTOKEN>
+cd C:\fleet\dtc-fleet-insight
+notepad fleet-dashboard\ngrok\basic-auth.yml        # set your own username:password
+ngrok http 3000 --traffic-policy-file fleet-dashboard\ngrok\basic-auth.yml
+```
+Share the `https://….ngrok-free.app` address it prints. A fixed address and background options are in
+[Share the dashboard publicly with ngrok](../fleet-dashboard/README.md#share-the-dashboard-publicly-with-ngrok).

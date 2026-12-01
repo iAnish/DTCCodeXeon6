@@ -1,0 +1,18 @@
+# Put the dashboard on the Xeon 6 server's Docker network when the two were started separately
+# (server from xeon6-server/, dashboard from fleet-dashboard/). nginx then reaches the API container
+# directly as http://api:8080 - no host ports, no host firewall in the way.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.join-server.yml up -d
+#
+# SERVER_NETWORK: the API container's network, shown by
+#   docker inspect fleet-api --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+services:
+  dashboard:
+    environment:
+      API_UPSTREAM: http://api:8080
+    networks: [default, server]
+
+networks:
+  server:
+    external: true
+    name: ${SERVER_NETWORK:-fleet-insight_default}

@@ -50,7 +50,14 @@ try:
             pass
 except Exception as exc:  # pragma: no cover - depends on the platform
     ONEDAL["error"] = f"{type(exc).__name__}: {exc}"
-    log.warning("Intel Extension for Scikit-learn not available, using stock scikit-learn (%s)", exc)
+    if "distutils" in str(exc) or "packaging" in str(exc):
+        ONEDAL["hint"] = ("Python 3.12+ has no distutils: install 'packaging' and 'setuptools' in the API "
+                          "environment (pip install -r requirements.txt) or rebuild the image "
+                          "(docker compose build --no-cache api).")
+    elif isinstance(exc, ImportError):
+        ONEDAL["hint"] = "pip install scikit-learn-intelex (see xeon6-server/README.md)."
+    log.warning("Intel Extension for Scikit-learn not available, using stock scikit-learn (%s). %s",
+                ONEDAL["error"], ONEDAL.get("hint", ""), exc_info=True)
 
 import joblib  # noqa: E402
 from sklearn.cluster import KMeans  # noqa: E402  (oneDAL-backed after patching)
@@ -67,6 +74,12 @@ ONEDAL["estimators"] = {
     est.__name__: est.__module__
     for est in (RandomForestClassifier, KMeans, PCA, LinearRegression)
 }
+# Patched estimators come from sklearnex / daal4py modules instead of sklearn.*
+ONEDAL["patched_estimators"] = sum(
+    1 for m in ONEDAL["estimators"].values() if m.startswith(("sklearnex", "daal4py", "onedal")))
+if ONEDAL["enabled"] and not ONEDAL["patched_estimators"]:
+    ONEDAL["error"] = "patch_sklearn() ran, but the estimators are still stock scikit-learn classes"
+    log.warning(ONEDAL["error"])
 
 FAILURE_MODES = [
     "healthy",

@@ -1,0 +1,14 @@
+# ngrok Traffic Policy for the Fleet Insight dashboard: visitors must enter a username and password
+# before anything (page, /api, live stream) reaches your server.
+#
+#   ngrok http 3000 --traffic-policy-file fleet-dashboard/ngrok/basic-auth.yml
+#   ngrok http 3000 --url https://<your-reserved-domain> --traffic-policy-file fleet-dashboard/ngrok/basic-auth.yml
+#
+# CHANGE THE PASSWORD before you share the link (up to 10 "user:password" pairs).
+on_http_request:
+  - actions:
+      - type: basic-auth
+        config:
+          realm: Fleet Insight
+          credentials:
+            - "demo:change-this-password"
