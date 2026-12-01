@@ -60,6 +60,7 @@ from sklearn.linear_model import LinearRegression  # noqa: E402
 from sklearn.preprocessing import StandardScaler  # noqa: E402
 
 from . import dtc_kb  # noqa: E402
+from .config import settings  # noqa: E402
 from .db import Database, now_ms  # noqa: E402
 
 ONEDAL["estimators"] = {
@@ -145,7 +146,8 @@ def build_features(readings: list[dict], dtcs: list[dict]) -> dict:
     idle_rpm = _vals(readings, "rpm", idle)
 
     f = {
-        "coolant_max": max(coolant) if coolant else DEFAULTS["coolant_max"],
+        # Overheating can still show before warm-up completes; a cold engine must not look faulty.
+        "coolant_max": max(coolant_warm) if coolant_warm else max([c for c in coolant if c > DEFAULTS["coolant_max"]] or [DEFAULTS["coolant_max"]]),
         "coolant_mean": _mean(coolant_warm, DEFAULTS["coolant_mean"]),
         "ltft_b1": _mean(ltft1, 0.0),
         "ltft_b2": _mean(ltft2, _mean(ltft1, 0.0)),  # single-bank engines: mirror bank 1
@@ -271,7 +273,8 @@ class FleetModels:
         self.pca: PCA | None = None
         self.anomaly_scale = 1.0
         self.stats: dict = {"trained_at": None, "train_ms": None, "n_train": None,
-                            "source": None, "last_batch": None}
+                            "source": None, "last_batch": None, "backend": "onedal", "device": "CPU"}
+        self.ov = None   # OpenVINOScorer when ML_BACKEND=openvino
 
     @property
     def path(self) -> str:
@@ -282,7 +285,8 @@ class FleetModels:
         if os.path.exists(self.path):
             try:
                 bundle = joblib.load(self.path)
-                if bundle.get("features") == FEATURES and bundle.get("modes") == FAILURE_MODES:
+                same_rf = bundle.get("rf_params") == [settings.rf_trees, settings.rf_max_depth]
+                if bundle.get("features") == FEATURES and bundle.get("modes") == FAILURE_MODES and same_rf:
                     self._set(bundle)
                     log.info("Loaded ML models from %s", self.path)
                     return
@@ -296,6 +300,33 @@ class FleetModels:
             self.kmeans, self.pca = bundle["kmeans"], bundle["pca"]
             self.anomaly_scale = bundle["anomaly_scale"]
             self.stats.update(bundle.get("stats", {}))
+        if settings.ml_backend == "openvino":
+            self._compile_openvino()
+
+    def _compile_openvino(self) -> None:
+        """Compile scaler + forest + KMeans + PCA into one OpenVINO model (NPU first)."""
+        try:
+            from .ov_ml import OpenVINOScorer
+            cache = settings.ov_cache_dir or os.path.join(settings.data_dir, "ov_cache")
+            devices = [d.strip().upper() for d in settings.ov_ml_devices.split(",") if d.strip()]
+            scorer = OpenVINOScorer(self.scaler, self.clf, self.kmeans, self.pca, self.anomaly_scale,
+                                    batch=settings.ov_batch, devices=devices, cache_dir=cache)
+            X, _ = synthetic_dataset(n_per_class=60, seed=123)
+            parity = scorer.parity(X, self.scaler, self.clf, self.kmeans, self.pca, self.anomaly_scale)
+            self.ov = scorer
+            self.stats.update(backend="openvino", device=scorer.device)
+            self.stats["openvino"] = {"device": scorer.device, "device_name": scorer.device_name,
+                                      "graph_variant": scorer.variant,
+                                      "compile_ms": scorer.compile_ms, "batch": scorer.batch,
+                                      "available": scorer.available, "skipped": scorer.errors,
+                                      "forest_as_gemm": {k: scorer.graph[k] for k in ("T", "N", "L", "K")},
+                                      "parity_vs_sklearn": parity}
+            log.info("Classical ML on OpenVINO %s, parity %s", scorer.device, parity)
+        except Exception as exc:
+            self.ov = None
+            self.stats.update(backend="onedal", device="CPU")
+            self.stats["openvino"] = {"error": f"{type(exc).__name__}: {exc}"[:600]}
+            log.warning("OpenVINO ML backend unavailable, using oneDAL on CPU: %s", exc)
 
     def train(self, csv_path: str | None = None) -> dict:
         """Train all four estimators. Uses DATA_DIR/training.csv if it exists.
@@ -317,7 +348,8 @@ class FleetModels:
 
         scaler = StandardScaler().fit(X)
         Xs = scaler.transform(X)
-        clf = RandomForestClassifier(n_estimators=150, max_depth=14, n_jobs=-1, random_state=0)
+        clf = RandomForestClassifier(n_estimators=settings.rf_trees, max_depth=settings.rf_max_depth,
+                                     n_jobs=-1, random_state=0)
         clf.fit(Xs, y)
         healthy = Xs[y == "healthy"]
         kmeans = KMeans(n_clusters=8, n_init=4, random_state=0).fit(healthy)
@@ -328,7 +360,8 @@ class FleetModels:
 
         stats = {"trained_at": now_ms(), "train_ms": round(train_ms, 1), "n_train": int(len(X)),
                  "source": source, "classes": list(clf.classes_)}
-        bundle = {"features": FEATURES, "modes": FAILURE_MODES, "scaler": scaler, "clf": clf,
+        bundle = {"features": FEATURES, "modes": FAILURE_MODES, "rf_params": [settings.rf_trees, settings.rf_max_depth],
+                  "scaler": scaler, "clf": clf,
                   "kmeans": kmeans, "pca": pca, "anomaly_scale": anomaly_scale, "stats": stats}
         self._set(bundle)
         joblib.dump(bundle, self.path)
@@ -341,13 +374,23 @@ class FleetModels:
             return []
         t0 = time.perf_counter()
         with self.lock:
-            X = self.scaler.transform(to_matrix(feats))
-            proba = self.clf.predict_proba(X)
+            raw = to_matrix(feats)
             classes = list(self.clf.classes_)
-            dist = np.min(self.kmeans.transform(X), axis=1) / self.anomaly_scale
-            xy = self.pca.transform(X)
+            if self.ov is not None:          # NPU / GPU via OpenVINO
+                try:
+                    proba, dist, xy = self.ov.run(raw)
+                except Exception as exc:
+                    log.warning("OpenVINO inference failed (%s); falling back to oneDAL on CPU", exc)
+                    self.ov = None
+                    self.stats.update(backend="onedal", device="CPU")
+            if self.ov is None:              # oneDAL on CPU
+                X = self.scaler.transform(raw)
+                proba = self.clf.predict_proba(X)
+                dist = np.min(self.kmeans.transform(X), axis=1) / self.anomaly_scale
+                xy = self.pca.transform(X)
         ms = (time.perf_counter() - t0) * 1000
-        self.stats["last_batch"] = {"n": len(feats), "ms": round(ms, 2), "ts": now_ms()}
+        self.stats["last_batch"] = {"n": len(feats), "ms": round(ms, 2), "ts": now_ms(),
+                                    "backend": self.stats["backend"], "device": self.stats["device"]}
 
         out = []
         h_idx = classes.index("healthy")

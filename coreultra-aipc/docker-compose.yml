@@ -1,0 +1,99 @@
+# Fleet Insight on an Intel(R) Core(TM) Ultra AI PC (Linux) – everything in Docker
+#
+#   llm       : Gemma 2 9B Instruct INT4 on the integrated GPU – OpenVINO Model Server
+#   api       : Python API on the CPU; classical-ML inference compiled with OpenVINO for the NPU
+#               (training on the CPU with oneDAL / Intel Extension for Scikit-learn)
+#   dashboard : the same nginx dashboard as the Xeon 6 build
+#
+#   cp .env.example .env      # set HF_TOKEN, RENDER_GID, HOST_UID/HOST_GID
+#   mkdir -p models
+#   docker compose up -d --build
+name: fleet-insight-aipc
+
+services:
+  llm:
+    image: openvino/model_server:${OVMS_TAG:-latest-gpu}
+    container_name: fleet-ovms
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"     # owner of ./models on the host
+    command:
+      # Pre-converted OpenVINO IR (INT4) pulled from Hugging Face on first start.
+      # To serve your own converted/fine-tuned model use docker-compose.local-model.yml.
+      - "--source_model=${OVMS_SOURCE_MODEL:-OpenVINO/gemma-2-9b-it-int4-ov}"
+      - "--model_repository_path=/models"
+      - "--model_name=gemma-2-9b-it"
+      - "--task=text_generation"
+      - "--target_device=${LLM_TARGET_DEVICE:-GPU}"
+      - "--rest_port=8000"
+      - "--cache_size=${OVMS_KV_CACHE_GB:-2}"
+      - "--cache_dir=/models/.ov_cache"               # compiled-model cache: faster restarts       # KV-cache GB; the iGPU shares system RAM
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    devices:
+      - /dev/dri:/dev/dri                          # integrated GPU
+    group_add:
+      - "${RENDER_GID:-110}"
+    volumes:
+      - ./models:/models
+    ports:
+      - "${LLM_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../xeon6-server/api
+      dockerfile: Dockerfile.coreultra
+      args:
+        NPU_DRIVER_URL: ${NPU_DRIVER_URL:-https://github.com/intel/linux-npu-driver/releases/download/v1.35.0/linux-npu-driver-v1.35.0.20260722-29947505341-ubuntu2404.tar.gz}
+    image: fleet-insight-api-coreultra:1.0.0
+    container_name: fleet-api
+    environment:
+      SERVER_PROFILE: coreultra
+      SERVER_NAME: "Fleet Insight – Intel Core Ultra AI PC"
+      # classical ML: train on CPU (oneDAL), infer on NPU via OpenVINO
+      ML_BACKEND: openvino
+      OV_ML_DEVICES: ${OV_ML_DEVICES:-NPU,GPU,CPU}
+      OV_BATCH: ${OV_BATCH:-32}
+      RF_TREES: ${RF_TREES:-64}
+      RF_MAX_DEPTH: ${RF_MAX_DEPTH:-8}
+      # LLM on the GPU through OpenVINO Model Server (OpenAI-compatible /v3 API)
+      LLM_BASE_URL: http://llm:8000/v3
+      LLM_MODEL: gemma-2-9b-it
+      LLM_DEVICE: "GPU (OpenVINO Model Server)"
+      LLM_CONCURRENCY: 1
+      LLM_TIMEOUT_S: 300
+      INGEST_API_KEY: ${INGEST_API_KEY:-}
+      READ_API_KEY: ${READ_API_KEY:-}
+      FEATURE_WINDOW_MIN: ${FEATURE_WINDOW_MIN:-30}
+      SCORE_INTERVAL_S: ${SCORE_INTERVAL_S:-10}
+      AUTO_DIAGNOSE: ${AUTO_DIAGNOSE:-true}
+      AUTO_DIAGNOSE_LEVELS: ${AUTO_DIAGNOSE_LEVELS:-warning,critical}
+      DIAGNOSE_COOLDOWN_MIN: ${DIAGNOSE_COOLDOWN_MIN:-30}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+    devices:
+      - /dev/accel:/dev/accel                      # NPU
+      - /dev/dri:/dev/dri                          # GPU (fallback for the ML model only)
+    group_add:
+      - "${RENDER_GID:-110}"
+    volumes:
+      - fleet-data:/data
+      - ../xeon6-server/api/knowledge:/app/knowledge:ro
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on: [llm]
+    restart: unless-stopped
+
+  dashboard:
+    build: ../fleet-dashboard
+    image: fleet-insight-dashboard:1.0.0
+    container_name: fleet-dashboard
+    environment:
+      API_UPSTREAM: http://api:8080
+      DASHBOARD_TITLE: ${DASHBOARD_TITLE:-Fleet Insight · Core Ultra}
+      READ_API_KEY: ${READ_API_KEY:-}
+    ports:
+      - "${DASHBOARD_PORT:-3000}:80"
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  fleet-data:

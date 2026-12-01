@@ -1,0 +1,3 @@
+# Core Ultra AI PC image: everything the Xeon 6 API uses, plus OpenVINO for the NPU/GPU.
+-r requirements.txt
+openvino>=2025.4

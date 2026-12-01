@@ -1,0 +1,15 @@
+# Serve a Gemma model YOU converted (e.g. your fine-tuned diagnostics model) instead of
+# downloading OpenVINO/gemma-2-9b-it-int4-ov.
+#
+#   ./scripts/convert_gemma_openvino.sh google/gemma-2-9b-it models/gemma-2-9b-it-int4-ov
+#   docker compose -f docker-compose.yml -f docker-compose.local-model.yml up -d
+services:
+  llm:
+    command:
+      - "--model_path=/models/${LOCAL_MODEL_DIR:-gemma-2-9b-it-int4-ov}"
+      - "--model_name=gemma-2-9b-it"
+      - "--task=text_generation"
+      - "--target_device=${LLM_TARGET_DEVICE:-GPU}"
+      - "--rest_port=8000"
+      - "--cache_size=${OVMS_KV_CACHE_GB:-2}"
+      - "--cache_dir=/models/.ov_cache"               # compiled-model cache: faster restarts

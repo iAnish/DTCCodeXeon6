@@ -1,0 +1,60 @@
+# Fleet Insight API for an Intel(R) Core(TM) Ultra AI PC
+#   CPU : Python API, ingest, oneDAL training (Intel Extension for Scikit-learn)
+#   NPU : classical-ML inference compiled with OpenVINO (fallback: GPU, then CPU)
+#   GPU : Gemma 2 9B runs in the separate OpenVINO Model Server container
+#
+# Ubuntu 24.04 base because the Intel NPU user-mode driver ships as Ubuntu 24.04 packages.
+FROM ubuntu:24.04
+
+# Intel NPU user-mode driver release tarball (https://github.com/intel/linux-npu-driver/releases).
+# Use the SAME release that is installed on the host. Override with:
+#   docker compose build --build-arg NPU_DRIVER_URL=<tarball url>
+ARG NPU_DRIVER_URL=https://github.com/intel/linux-npu-driver/releases/download/v1.35.0/linux-npu-driver-v1.35.0.20260722-29947505341-ubuntu2404.tar.gz
+# Optional Level Zero loader .deb from https://github.com/oneapi-src/level-zero/releases,
+# used only if Ubuntu's libze1 package is unavailable.
+ARG LEVEL_ZERO_URL=""
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PATH=/opt/venv/bin:$PATH \
+    DATA_DIR=/data \
+    KNOWLEDGE_DIR=/app/knowledge
+
+# 1) Python, TBB and the Level Zero loader (needed by the NPU driver)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3 python3-venv python3-pip ca-certificates wget libtbb12 ocl-icd-libopencl1 \
+    && (apt-get install -y --no-install-recommends libze1 \
+        || (test -n "$LEVEL_ZERO_URL" && wget -q "$LEVEL_ZERO_URL" -O /tmp/l0.deb && apt-get install -y /tmp/l0.deb)) \
+    && rm -rf /var/lib/apt/lists/* /tmp/l0.deb
+
+# 2) GPU compute runtime from Ubuntu: only used if the ML model has to fall back to the GPU
+RUN apt-get update && (apt-get install -y --no-install-recommends intel-opencl-icd || true) \
+    && rm -rf /var/lib/apt/lists/*
+
+# 3) Intel NPU user-mode driver + NPU compiler (the firmware package belongs on the host, not here)
+RUN apt-get update && mkdir -p /tmp/npu && cd /tmp/npu \
+    && wget -q "$NPU_DRIVER_URL" -O npu.tar.gz && tar -xf npu.tar.gz \
+    && rm -f intel-fw-npu*.deb \
+    && apt-get install -y --no-install-recommends ./*.deb \
+    && cd / && rm -rf /tmp/npu /var/lib/apt/lists/*
+
+RUN python3 -m venv /opt/venv
+WORKDIR /app
+COPY requirements.txt requirements-coreultra.txt ./
+RUN pip install --upgrade pip && pip install -r requirements-coreultra.txt
+
+COPY app ./app
+COPY knowledge ./knowledge
+COPY scripts ./scripts
+
+RUN useradd --create-home --uid 10001 fleet && mkdir -p /data && chown -R fleet /data /app
+USER fleet
+VOLUME ["/data"]
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=4)"
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--proxy-headers"]

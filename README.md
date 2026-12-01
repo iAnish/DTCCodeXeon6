@@ -24,6 +24,7 @@ into prioritised, plain-English maintenance actions:
 |---|---|---|
 | [`android-obd-app/`](android-obd-app/) | Android app (Kotlin, Jetpack Compose): ELM327 over Bluetooth, live home screen, local buffer, configurable sync to Xeon 6 or Core Ultra | [README](android-obd-app/README.md) |
 | [`xeon6-server/`](xeon6-server/) | Python server in Docker: ingest API, oneDAL analytics with Intel® Extension for Scikit-learn, Gemma 2 9B on `vllm/vllm-openai-cpu:v0.26.0`, REST + SSE; plus a Core Ultra profile, a physics-based real-time OBD-II fleet simulator and a mock LLM | [README](xeon6-server/README.md) |
+| [`coreultra-aipc/`](coreultra-aipc/) | **Intel Core Ultra AI PC** edition in Docker: Gemma 2 9B INT4 on the **GPU** (OpenVINO Model Server), classical-ML inference compiled with OpenVINO for the **NPU**, API on the **CPU**; same API and dashboard; OpenVINO model-conversion guide | [README](coreultra-aipc/README.md) |
 | [`fleet-dashboard/`](fleet-dashboard/) | HTML/JS dashboard in an nginx container: fleet status, drill-down, live readings, AI diagnoses, work orders, platform info | [README](fleet-dashboard/README.md) |
 
 ## Quick start (one Intel Xeon 6 host)
@@ -33,6 +34,8 @@ docker compose up -d --build            # vLLM + API + dashboard
 open http://<host>:3000                 # dashboard
 python3 xeon6-server/tools/fleet_simulator.py --url http://<host>:8080   # optional: real-time simulated fleet (every 2 s)
 ```
+**On an Intel Core Ultra AI PC (Ubuntu 24.04):** `cd coreultra-aipc && ./scripts/check_host.sh && cp .env.example .env && docker compose up -d --build`.
+
 Then build the Android app in Android Studio, set the server URL in its Settings, and connect the dongle,
 or tap **Demo vehicle**.
 
@@ -41,7 +44,8 @@ or tap **Demo vehicle**.
 |---|---|
 | Classical ML | **Intel® Extension for Scikit-learn** (`scikit-learn-intelex`) → **oneDAL**: RandomForest, KMeans, PCA, LinearRegression |
 | LLM serving (Xeon 6) | **vLLM CPU** `vllm/vllm-openai-cpu:v0.26.0` · **Gemma 2 9B Instruct** (`google/gemma-2-9b-it`) in BF16 · **oneDNN** kernels on **AMX** |
-| LLM serving (Core Ultra) | **OpenVINO™ Model Server** · `OpenVINO/gemma-2-9b-it-int4-ov` on the integrated GPU |
+| LLM serving (Core Ultra) | **OpenVINO™ Model Server** · `OpenVINO/gemma-2-9b-it-int4-ov` (or your own `optimum-cli` INT4 conversion) on the integrated **GPU** |
+| Classical ML (Core Ultra) | Trained with oneDAL on the CPU, then compiled with **OpenVINO™** for the **NPU** (random forest rewritten as GEMMs) |
 | API | Python 3.12 · Starlette · Uvicorn · Pydantic · SQLite |
 | Dashboard | nginx 1.27 · vanilla JavaScript · SVG charts |
 | Android | Kotlin 2.1 · Jetpack Compose · Room · WorkManager · DataStore · OkHttp · kotlinx.serialization |

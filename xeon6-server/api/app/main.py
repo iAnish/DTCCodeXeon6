@@ -46,6 +46,15 @@ models = analytics.FleetModels(os.path.join(settings.data_dir, "models"))
 kb = diagnosis.KnowledgeBase(settings.knowledge_dir)
 worker: Worker | None = None
 _llm_cache: dict[str, Any] = {"t": 0, "v": None}
+_ov_cache: dict[str, Any] = {}
+
+
+def openvino_info() -> dict:
+    """OpenVINO devices visible to the API container (cached: creating a Core is slow)."""
+    if "v" not in _ov_cache:
+        from .ov_ml import openvino_devices
+        _ov_cache["v"] = openvino_devices()
+    return _ov_cache["v"]
 
 
 # ----------------------------------------------------------------------------------
@@ -183,7 +192,10 @@ async def system(request: Request):
         "talk": TALK,
         "cpu": platform_info.cpu_info(),
         "onedal": {**analytics.ONEDAL, "model_stats": models.stats},
-        "llm": await llm_status_cached(),
+        "llm": {**(await llm_status_cached()), "device": settings.llm_device},
+        "ml_backend": {"backend": models.stats.get("backend"), "device": models.stats.get("device"),
+                       "requested": settings.ml_backend, "openvino": models.stats.get("openvino")},
+        "openvino": await run(openvino_info) if settings.ml_backend == "openvino" else None,
         "knowledge_chunks": len(kb.chunks),
         "settings": {"feature_window_min": settings.feature_window_min,
                      "score_interval_s": settings.score_interval_s,

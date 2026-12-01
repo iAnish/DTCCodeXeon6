@@ -163,8 +163,8 @@
 
     VIEW.innerHTML = `
       <div class="page-head">
-        <div><h1>Fleet status</h1><p>${total} vehicles · OBD-II diagnostics scored by oneDAL and explained by Gemma 2 9B</p></div>
-        <div class="row"><span class="muted small">${batch ? `Last oneDAL batch: ${batch.n} vehicles in ${n(batch.ms, 1)} ms` : ""}</span></div>
+        <div><h1>Fleet status</h1><p>${total} vehicles · OBD-II diagnostics scored by ${batch && batch.backend === "openvino" ? `OpenVINO on the ${esc(batch.device)}` : "oneDAL"} and explained by Gemma 2 9B</p></div>
+        <div class="row"><span class="muted small">${batch ? `Last ML batch: ${batch.n} vehicles in ${n(batch.ms, 1)} ms on ${batch.backend === "openvino" ? `${esc(batch.device)} (OpenVINO)` : "CPU (oneDAL)"}` : ""}</span></div>
       </div>
       <section class="grid g-kpi" aria-label="Key figures">
         ${kpi("Vehicles", total, `${summary.online} online now`)}
@@ -193,7 +193,7 @@
       </section>
 
       <section class="grid g-2 mt">
-        <div class="panel scatter"><header><h2>Fleet signature map</h2><span class="hint">PCA (oneDAL) of each vehicle’s sensor + DTC features · click a dot</span></header>
+        <div class="panel scatter"><header><h2>Fleet signature map</h2><span class="hint">PCA of each vehicle’s sensor + DTC features (${batch && batch.backend === "openvino" ? esc(batch.device) + " · OpenVINO" : "oneDAL"}) · click a dot</span></header>
           <div id="map">${Charts.scatter(map.points.map((p) => ({ x: p.pca_x, y: p.pca_y, id: p.vin, color: LEVEL_COLOR[p.level] || LEVEL_COLOR.unknown, label: `${p.name || p.vin} · ${p.level} · ${p.failure_mode_label}`, r: p.level === "critical" ? 8 : 6 })), { label: "Fleet signature map" })}</div>
           <div class="legend">${LEVELS.slice(0, 4).map((l) => `<span style="--c:${LEVEL_COLOR[l]}">${l}</span>`).join("")}</div>
         </div>
@@ -339,7 +339,7 @@
 
       <div class="grid g-vehicle">
         <div class="stack">
-          <div class="panel"><header><h2>Health (oneDAL)</h2><span class="hint">${s.ts ? `scored ${ago(s.ts)}` : ""}</span></header>
+          <div class="panel"><header><h2>Health (classical ML)</h2><span class="hint">${s.ts ? `scored ${ago(s.ts)}` : ""}</span></header>
             <div class="ring">${Charts.ring(s.health, LEVEL_COLOR[s.level] || LEVEL_COLOR.unknown, "Health score")}
               <dl class="kv"><dt>Risk</dt><dd>${pct(s.risk)}</dd><dt>Predicted</dt><dd>${esc(s.failure_mode_label || "–")}</dd>
               <dt>Anomaly</dt><dd>${n(s.anomaly, 2)} <span class="muted small">(&gt;1 unusual)</span></dd>
@@ -557,6 +557,8 @@
     const sys = await api("/system");
     state.system = sys;
     const c = sys.cpu, o = sys.onedal, l = sys.llm, ms = o.model_stats || {};
+    const mb = sys.ml_backend || {}, ovs = (mb.openvino || {}), ovd = sys.openvino;
+    const par = ovs.parity_vs_sklearn;
     const flag = (ok) => (ok ? '<span class="check">✓ yes</span>' : '<span class="cross">✗ no</span>');
     VIEW.innerHTML = `
       <div class="page-head"><div><h1>Platform</h1><p>${esc(sys.server.name)} · API ${esc(sys.server.version)}</p></div></div>
@@ -567,15 +569,24 @@
           <h3 class="mt">AI instruction sets</h3>
           <dl class="kv">${Object.entries(c.flags).map(([k, v]) => `<dt class="mono">${esc(k)}</dt><dd>${flag(v)}</dd>`).join("")}</dl></div>
         <div class="stack">
-          <div class="panel"><header><h2>Classical ML · oneDAL</h2><span class="badge">Intel® Extension for Scikit-learn</span></header>
+          <div class="panel"><header><h2>Classical ML ${mb.requested === "openvino" ? "training" : ""} · oneDAL</h2><span class="badge">Intel® Extension for Scikit-learn</span></header>
             <dl class="kv"><dt>Acceleration</dt><dd>${o.enabled ? '<span class="check">✓ patch_sklearn() active</span>' : `<span class="cross">✗ stock scikit-learn</span> <span class="muted small">${esc(o.error || "")}</span>`}</dd>
             <dt>scikit-learn-intelex</dt><dd>${esc(o.version || "–")}</dd><dt>oneDAL runtime</dt><dd>${esc(o.onedal_version || "–")}</dd>
             ${Object.entries(o.estimators || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono small">${esc(v)}</dd>`).join("")}
             <dt>Training</dt><dd>${esc(ms.n_train)} samples in ${n(ms.train_ms, 0)} ms (${esc(ms.source)})</dd>
-            <dt>Last fleet batch</dt><dd>${ms.last_batch ? `${ms.last_batch.n} vehicles in ${n(ms.last_batch.ms, 2)} ms` : "–"}</dd></dl>
+            <dt>Last fleet batch</dt><dd>${ms.last_batch ? `${ms.last_batch.n} vehicles in ${n(ms.last_batch.ms, 2)} ms on ${esc(ms.last_batch.device || "CPU")}` : "–"}</dd></dl>
             <div class="row mt"><button class="btn ghost" id="retrain">Retrain models</button><span class="muted small">uses DATA_DIR/training.csv if present</span></div></div>
+          ${mb.requested === "openvino" ? `<div class="panel"><header><h2>Classical-ML inference · OpenVINO</h2><span class="badge">${esc(mb.device || "–")}</span></header>
+            ${ovs.error ? `<p class="small" style="color:var(--amber)">OpenVINO unavailable, running on oneDAL (CPU): ${esc(ovs.error)}</p>` : `
+            <dl class="kv"><dt>Device</dt><dd><b>${esc(ovs.device)}</b> · ${esc(ovs.device_name || "")}</dd>
+            <dt>Graph</dt><dd>scaler → random forest as GEMMs (${esc(ovs.forest_as_gemm?.T)} trees) → KMeans → PCA · ${esc(ovs.graph_variant)} ops</dd>
+            <dt>Compile</dt><dd>${n(ovs.compile_ms, 0)} ms · static batch ${esc(ovs.batch)}</dd>
+            ${par ? `<dt>Parity vs scikit-learn</dt><dd>${(par.class_agreement * 100).toFixed(2)}% same class · max Δp ${esc(par.max_proba_diff)} (${esc(par.samples)} samples)</dd>` : ""}
+            ${Object.keys(ovs.skipped || {}).length ? `<dt>Skipped</dt><dd class="small soft">${Object.entries(ovs.skipped).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join("<br>")}</dd>` : ""}</dl>`}
+            ${ovd ? `<h3 class="mt">OpenVINO ${esc(ovd.version || "")} devices in the API container</h3><dl class="kv">${Object.entries(ovd.devices || {}).map(([k, v]) => `<dt class="mono">${esc(k)}</dt><dd>${esc(v)}</dd>`).join("") || `<dd class="cross">none ${esc(ovd.error || "")}</dd>`}</dl>` : ""}
+          </div>` : ""}
           <div class="panel"><header><h2>LLM · Gemma 2 9B Instruct</h2><span class="badge">${l.ready ? "ready" : "not ready"}</span></header>
-            <dl class="kv"><dt>Endpoint</dt><dd class="mono small">${esc(l.base_url)}</dd><dt>Model</dt><dd>${esc(l.model)}</dd>
+            <dl class="kv"><dt>Runs on</dt><dd><b>${esc(l.device || "–")}</b></dd><dt>Endpoint</dt><dd class="mono small">${esc(l.base_url)}</dd><dt>Model</dt><dd>${esc(l.model)}</dd>
             <dt>Served</dt><dd>${esc((l.served_models || []).join(", ") || "–")}</dd><dt>Server version</dt><dd>${esc(l.server_version || "–")}</dd>
             ${l.error ? `<dt>Status</dt><dd class="small" style="color:var(--amber)">${esc(l.error)} – using rule-based fallback</dd>` : ""}
             <dt>Knowledge chunks</dt><dd>${esc(sys.knowledge_chunks)}</dd><dt>Auto-diagnose</dt><dd>${sys.settings.auto_diagnose ? `on (${esc(sys.settings.auto_diagnose_levels.join(", "))})` : "off"}</dd></dl></div>

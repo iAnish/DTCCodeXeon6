@@ -56,11 +56,24 @@ class Settings:
     score_interval_s: int = _int("SCORE_INTERVAL_S", 10)
     online_timeout_s: int = _int("ONLINE_TIMEOUT_S", 180)
 
+    # Inference backend for the classical ML:
+    #   onedal   – scikit-learn patched by Intel Extension for Scikit-learn (Xeon 6 default)
+    #   openvino – the trained pipeline compiled with OpenVINO for the NPU (Core Ultra AI PC),
+    #              trying OV_ML_DEVICES in order. Training always runs on the CPU with oneDAL.
+    ml_backend: str = os.getenv("ML_BACKEND", "onedal").lower()
+    ov_ml_devices: str = os.getenv("OV_ML_DEVICES", "NPU,GPU,CPU")
+    ov_batch: int = _int("OV_BATCH", 32)
+    ov_cache_dir: str = os.getenv("OV_CACHE_DIR", "")      # default: <data_dir>/ov_cache
+    rf_trees: int = _int("RF_TREES", 150)
+    rf_max_depth: int = _int("RF_MAX_DEPTH", 14)
+
     # --- LLM (Gemma 2 9B Instruct behind an OpenAI-compatible endpoint) -------
     # Xeon 6 : vLLM CPU  -> http://vllm:8000/v1
     # Core Ultra: OVMS   -> http://llm:8000/v3
     llm_base_url: str = os.getenv("LLM_BASE_URL", "http://vllm:8000/v1")
     llm_model: str = os.getenv("LLM_MODEL", "gemma-2-9b-it")
+    # Where the LLM runs, for display only: "CPU · AMX (vLLM)" on Xeon 6, "GPU (OpenVINO)" on Core Ultra
+    llm_device: str = os.getenv("LLM_DEVICE", "CPU · AMX (vLLM)")
     llm_api_key: str = os.getenv("LLM_API_KEY", "not-needed")
     llm_timeout_s: int = _int("LLM_TIMEOUT_S", 240)
     llm_max_tokens: int = _int("LLM_MAX_TOKENS", 700)

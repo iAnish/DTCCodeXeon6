@@ -46,6 +46,20 @@ def status(timeout: float = 3.0) -> dict:
         info["ready"] = settings.llm_model in models or bool(models)
     except Exception as exc:
         info["error"] = f"{type(exc).__name__}: {exc}"
+        # OpenVINO Model Server: GET /v1/config lists servables and their state
+        try:
+            root = re.sub(r"/v\d+/?$", "", settings.llm_base_url.rstrip("/"))
+            r = requests.get(root + "/v1/config", timeout=timeout)
+            if r.ok:
+                cfg = r.json()
+                states = {name: [v.get("state") for v in m.get("model_version_status", [])]
+                          for name, m in cfg.items()}
+                info["served_models"] = list(cfg)
+                info["ready"] = "AVAILABLE" in states.get(settings.llm_model, [])
+                info["server_version"] = "OpenVINO Model Server"
+                info.pop("error", None)
+        except Exception:
+            pass
     # vLLM exposes /version at the server root
     try:
         root = re.sub(r"/v\d+/?$", "", settings.llm_base_url.rstrip("/"))

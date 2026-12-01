@@ -12,9 +12,9 @@ The Python back end for the fleet vehicle-health demo. It:
    grounded with retrieval over manuals, service bulletins and repair notes;
 4. **serves REST and Server-Sent Events APIs** for the dashboard.
 
-Everything runs in Docker containers. The same API image also runs on an **Intel® Core™ Ultra**
-edge box, with OpenVINO™ Model Server running Gemma on the integrated GPU (see
-[Core Ultra profile](#intel-core-ultra-profile-edge--depot)).
+Everything runs in Docker containers. An **Intel® Core™ Ultra AI PC** edition of the same code runs
+Gemma on the GPU and the classical ML on the NPU with OpenVINO™ (see
+[`../coreultra-aipc/`](../coreultra-aipc/README.md)).
 
 > **Tech talk:** *“From DTC Codes to Actionable Insights for Enterprise Vehicle Health Management with
 > oneAPI”*, presented by **Anish Kumar**, Head of AI Practice, Zinier Technologies Pvt Ltd, at the
@@ -61,7 +61,7 @@ edge box, with OpenVINO™ Model Server running Gemma on the integrated GPU (see
 | **oneDAL** | via the extension | Batch scoring of every vehicle in one call; online/streaming-friendly algorithms. |
 | **vLLM CPU backend** | `vllm` container | `vllm/vllm-openai-cpu:v0.26.0`, `--dtype=bfloat16`, continuous batching and paged attention, OpenAI-compatible API. |
 | **oneDNN + AMX** | inside vLLM / PyTorch CPU | BF16 GEMMs in Gemma's attention and MLP layers run on AMX tiles of Xeon 6 P-cores. Proof: [Verify AMX](#verify-that-amx-is-used). |
-| **OpenVINO™ Model Server** | Core Ultra profile only | `OpenVINO/gemma-2-9b-it-int4-ov` on the integrated GPU (or NPU/CPU). |
+| **OpenVINO™** | Core Ultra AI PC edition only | Gemma 2 9B INT4 on the GPU via OpenVINO Model Server; classical-ML inference compiled for the NPU (`app/ov_ml.py`). |
 
 ## Software used
 
@@ -74,7 +74,7 @@ edge box, with OpenVINO™ Model Server running Gemma on the integrated GPU (see
 | Intel® Extension for Scikit-learn | `scikit-learn-intelex >= 2025.0` (pulls a compatible scikit-learn + oneDAL runtime) |
 | Web | Starlette ≥ 0.47 (the ASGI toolkit FastAPI is built on), Uvicorn, Pydantic v2 |
 | Other | NumPy, joblib, requests, SQLite (WAL) |
-| Core Ultra profile | `openvino/model_server:latest-gpu`, `OpenVINO/gemma-2-9b-it-int4-ov` |
+| Core Ultra AI PC edition | `openvino/model_server:latest-gpu`, `OpenVINO/gemma-2-9b-it-int4-ov`, `openvino` (pip), Intel NPU driver |
 
 ## Hardware sizing
 
@@ -218,17 +218,16 @@ The console prints one status line per tick (vehicles online, uploads, buffered 
 and a fleet table every 30 s (state, speed, RPM, load, coolant, LTFT, MAF, voltage, fault %, codes).
 For a demo, start it 30–60 minutes before going live so faults and codes have developed.
 
-## Intel® Core™ Ultra profile (edge / depot)
+## Intel® Core™ Ultra AI PC edition
 
-For a single depot, workshop or small fleet, run the same API on a Core Ultra mini-PC. Gemma 2 9B
-runs at INT4 on the **integrated GPU** through **OpenVINO Model Server**:
-```bash
-cp .env.example .env                            # HF_TOKEN; RENDER_GID=$(stat -c "%g" /dev/dri/renderD128)
-docker compose -f docker-compose.coreultra.yml up -d --build
-```
-* Requires Linux with the Intel GPU driver (`/dev/dri` present).
-* Change `--target_device=GPU` to `NPU` or `CPU` to try the other engines.
-* The API reports `profile: coreultra`; in the Android app, select **Intel Core Ultra** and set its URL.
+The same API and dashboard also run on an Intel Core Ultra AI PC, with **Gemma 2 9B on the GPU**
+(OpenVINO Model Server), **classical-ML inference on the NPU** (the trained pipeline compiled with
+OpenVINO) and the **API on the CPU**. See **[`../coreultra-aipc/README.md`](../coreultra-aipc/README.md)**:
+host setup, NPU driver, `docker compose`, and the OpenVINO model-conversion steps.
+
+It uses this folder's code with `api/Dockerfile.coreultra` and these settings:
+`ML_BACKEND=openvino`, `OV_ML_DEVICES=NPU,GPU,CPU`, `RF_TREES=64`, `RF_MAX_DEPTH=8`,
+`LLM_BASE_URL=http://llm:8000/v3`. The OpenVINO path is in `api/app/ov_ml.py`.
 
 ---
 
@@ -307,7 +306,8 @@ prompt. The starter files are generic workshop guidance written for this demo.
 All settings are environment variables; `.env.example` documents the common ones. The rest are in
 `api/app/config.py`: `FEATURE_WINDOW_MIN`, `SCORE_INTERVAL_S`, `ONLINE_TIMEOUT_S`, `AUTO_DIAGNOSE`,
 `AUTO_DIAGNOSE_LEVELS`, `DIAGNOSE_COOLDOWN_MIN`, `LLM_*`, `RAG_TOP_K`, `RETENTION_DAYS`,
-`RUL_MIN_SPAN_MIN`, `CORS_ORIGINS`, `LOG_LEVEL`.
+`RUL_MIN_SPAN_MIN`, `CORS_ORIGINS`, `LOG_LEVEL`, and for the OpenVINO backend `ML_BACKEND`,
+`OV_ML_DEVICES`, `OV_BATCH`, `OV_CACHE_DIR`, `RF_TREES`, `RF_MAX_DEPTH`, `LLM_DEVICE`.
 
 ## Security notes
 * Set `INGEST_API_KEY` and `READ_API_KEY` outside a closed lab network, and put the API behind
