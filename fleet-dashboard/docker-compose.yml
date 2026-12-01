@@ -1,6 +1,8 @@
-# Fleet Insight dashboard on its own (server running elsewhere).
-#   cp .env.example .env    # set API_UPSTREAM=http://<server-ip>:8080
+# Fleet Insight dashboard on its own (server started separately).
+#   cp .env.example .env    # set API_UPSTREAM (see .env.example)
 #   docker compose up -d --build
+# To run the dashboard together with the Xeon 6 server, use the repository-root docker-compose.yml
+# instead: then both share one Docker network and http://api:8080 resolves.
 name: fleet-dashboard
 
 services:
@@ -13,6 +15,8 @@ services:
       NGINX_RESOLVER: ${NGINX_RESOLVER:-127.0.0.11}
       DASHBOARD_TITLE: ${DASHBOARD_TITLE:-Fleet Insight}
       READ_API_KEY: ${READ_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets API_UPSTREAM point at this host's port 8080
     ports:
       - "${DASHBOARD_PORT:-3000}:80"
     restart: unless-stopped

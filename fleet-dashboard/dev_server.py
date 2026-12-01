@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """
-Development server for the dashboard (no Docker, no nginx): serves html/ and
-proxies /api/* (including the SSE stream) to the Fleet Insight API.
+Dashboard server without Docker or nginx: serves html/ and proxies /api/*
+(including the SSE stream) to the Fleet Insight API. Used for development and for the
+native Windows 11 install of the Core Ultra edition (coreultra-aipc/README.md, section 10).
 
     python dev_server.py --api http://localhost:8080 --port 3000
+    python dev_server.py --api http://127.0.0.1:8080 --port 3000 --title "Fleet Insight · Core Ultra"
 """
 import argparse
 import http.client
+import json
 import os
 import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -14,17 +17,22 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "html")
 
 
-def make_handler(api: str, read_key: str):
+def make_handler(api: str, read_key: str, title: str = "Fleet Insight"):
     target = urllib.parse.urlparse(api)
+    cfg = json.dumps({"apiBase": "/api/v1", "readApiKey": read_key, "title": title})
 
     class Handler(SimpleHTTPRequestHandler):
+        # Windows reads MIME types from the registry, where .js is sometimes text/plain.
+        extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
+                          ".js": "application/javascript", ".css": "text/css",
+                          ".html": "text/html", ".svg": "image/svg+xml", ".json": "application/json"}
+
         def __init__(self, *a, **kw):
             super().__init__(*a, directory=HTML, **kw)
 
         def do_GET(self):
             if self.path.startswith("/config.js"):
-                body = (f'window.FLEET_CONFIG = {{apiBase: "/api/v1", readApiKey: "{read_key}", '
-                        f'title: "Fleet Insight"}};').encode()
+                body = f"window.FLEET_CONFIG = {cfg};".encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/javascript")
                 self.send_header("Content-Length", str(len(body)))
@@ -46,8 +54,18 @@ def make_handler(api: str, read_key: str):
             body = self.rfile.read(length) if length else None
             conn = http.client.HTTPConnection(target.hostname, target.port or 80, timeout=3600)
             headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection")}
-            conn.request(self.command, self.path, body=body, headers=headers)
-            resp = conn.getresponse()
+            try:
+                conn.request(self.command, self.path, body=body, headers=headers)
+                resp = conn.getresponse()
+            except OSError as exc:
+                msg = json.dumps({"error": f"Bad Gateway: the dashboard server could not reach the API at "
+                                           f"{api} ({type(exc).__name__}). Is it running?"}).encode()
+                self.send_response(502)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(msg)))
+                self.end_headers()
+                self.wfile.write(msg)
+                return
             self.send_response(resp.status)
             for k, v in resp.getheaders():
                 if k.lower() not in ("transfer-encoding", "connection", "content-length"):
@@ -80,7 +98,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", default="http://localhost:8080")
     ap.add_argument("--port", type=int, default=3000)
-    ap.add_argument("--read-key", default="")
+    ap.add_argument("--host", default="0.0.0.0", help="bind address (127.0.0.1 = this PC only)")
+    ap.add_argument("--read-key", default=os.getenv("READ_API_KEY", ""))
+    ap.add_argument("--title", default=os.getenv("DASHBOARD_TITLE", "Fleet Insight"))
     a = ap.parse_args()
-    print(f"Dashboard on http://localhost:{a.port}  (API {a.api})")
-    ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(a.api, a.read_key)).serve_forever()
+    print(f"Dashboard on http://localhost:{a.port}  (API {a.api})", flush=True)
+    try:
+        ThreadingHTTPServer((a.host, a.port), make_handler(a.api, a.read_key, a.title)).serve_forever()
+    except KeyboardInterrupt:
+        pass

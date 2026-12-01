@@ -24,7 +24,7 @@ into prioritised, plain-English maintenance actions:
 |---|---|---|
 | [`android-obd-app/`](android-obd-app/) | Android app (Kotlin, Jetpack Compose): ELM327 over Bluetooth, live home screen, local buffer, configurable sync to Xeon 6 or Core Ultra | [README](android-obd-app/README.md) |
 | [`xeon6-server/`](xeon6-server/) | Python server in Docker: ingest API, oneDAL analytics with Intel® Extension for Scikit-learn, Gemma 2 9B on `vllm/vllm-openai-cpu:v0.26.0`, REST + SSE; plus a Core Ultra profile, a physics-based real-time OBD-II fleet simulator and a mock LLM | [README](xeon6-server/README.md) |
-| [`coreultra-aipc/`](coreultra-aipc/) | **Intel Core Ultra AI PC** edition in Docker: Gemma 2 9B INT4 on the **GPU** (OpenVINO Model Server), classical-ML inference compiled with OpenVINO for the **NPU**, API on the **CPU**; same API and dashboard; OpenVINO model-conversion guide | [README](coreultra-aipc/README.md) |
+| [`coreultra-aipc/`](coreultra-aipc/) | **Intel Core Ultra AI PC** edition, in Docker on Ubuntu 24.04 or **natively on Windows 11 (no Docker)**: Gemma 2 9B INT4 on the **GPU** (OpenVINO Model Server), classical-ML inference compiled with OpenVINO for the **NPU**, API on the **CPU**; same API and dashboard; OpenVINO model-conversion guide | [README](coreultra-aipc/README.md) |
 | [`fleet-dashboard/`](fleet-dashboard/) | HTML/JS dashboard in an nginx container: fleet status, drill-down, live readings, AI diagnoses, work orders, platform info | [README](fleet-dashboard/README.md) |
 
 ## Quick start (one Intel Xeon 6 host)
@@ -35,6 +35,8 @@ open http://<host>:3000                 # dashboard
 python3 xeon6-server/tools/fleet_simulator.py --url http://<host>:8080   # optional: real-time simulated fleet (every 2 s)
 ```
 **On an Intel Core Ultra AI PC (Ubuntu 24.04):** `cd coreultra-aipc && ./scripts/check_host.sh && cp .env.example .env && docker compose up -d --build`.
+
+**On an Intel Core Ultra AI PC (Windows 11, no Docker):** `powershell -ExecutionPolicy Bypass -File coreultra-aipc\windows\setup.ps1 -InstallOvms`, set `$HF_TOKEN` in `coreultra-aipc\windows\config.ps1`, then double-click `coreultra-aipc\windows\start-all.cmd` ([section 10](coreultra-aipc/README.md#10-windows-11-native-install-no-docker-no-ubuntu)).
 
 Then build the Android app in Android Studio, set the server URL in its Settings, and connect the dongle,
 or tap **Demo vehicle**.

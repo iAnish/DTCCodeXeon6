@@ -67,5 +67,20 @@ nginx 1.27 (alpine) · vanilla JavaScript (ES2020) · SVG. No third-party JS lib
 ## Troubleshooting
 * **“Reconnecting” badge**: the SSE stream is blocked. Check that any proxy in front of nginx doesn't
   buffer `text/event-stream`. The vehicle page falls back to polling while a diagnosis runs.
-* **“server offline”**: nginx can't reach `API_UPSTREAM`. Try `curl http://<server>:8080/api/v1/health`.
+* **“Could not load this view – Bad Gateway … could not reach the API at …”** (HTTP 502): the
+  browser reached nginx, but nginx can't reach `API_UPSTREAM`. An SSH tunnel to port 3000 is not the
+  cause. Find out why:
+  ```bash
+  docker exec fleet-dashboard printenv API_UPSTREAM
+  docker logs --tail 20 fleet-dashboard 2>&1 | grep -i upstream
+  docker ps --format 'table {{.Names}}\t{{.Networks}}\t{{.Ports}}'
+  ```
+  | nginx log says | Cause | Fix |
+  |---|---|---|
+  | `api could not be resolved` | Dashboard and API were started as **separate compose projects**, so they are on different Docker networks | Run both from the repository root (`docker compose down` in each folder, then `docker compose up -d --build` at the root), or join the networks: `docker network connect fleet-insight_default fleet-dashboard` |
+  | `connect() failed (111: Connection refused)` | `API_UPSTREAM` points at `localhost`, or at a host where nothing listens | The API runs on this host outside the dashboard's network: set `API_UPSTREAM=http://host.docker.internal:8080` in `.env`, then `docker compose up -d` (the API must listen on `0.0.0.0`) |
+  | `No route to host` / `timed out` | Host firewall blocks the Docker bridge | Allow it, or use the Python server below |
+  
+  With the API on the same machine, the simplest alternative is the Python server, with no
+  Docker at all: `python3 dev_server.py --api http://127.0.0.1:8080 --port 3000`.
 * **No vehicles**: start the Android app, or run `xeon6-server/tools/fleet_simulator.py`.

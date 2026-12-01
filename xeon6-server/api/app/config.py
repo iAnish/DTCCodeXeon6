@@ -40,7 +40,8 @@ class Settings:
     server_name: str = os.getenv("SERVER_NAME", "Fleet Insight – Intel Xeon 6")
 
     # --- storage ------------------------------------------------------------
-    data_dir: str = os.getenv("DATA_DIR", "/data")
+    data_dir: str = os.getenv(
+        "DATA_DIR", os.path.join(os.getenv("LOCALAPPDATA", "."), "FleetInsight") if os.name == "nt" else "/data")
     db_path: str = os.getenv("DB_PATH", "")  # default: <data_dir>/fleet.db
     retention_days: int = _int("RETENTION_DAYS", 30)
 
@@ -88,7 +89,10 @@ class Settings:
     diagnose_cooldown_min: int = _int("DIAGNOSE_COOLDOWN_MIN", 30)
 
     # --- knowledge base for retrieval (manuals, TSBs, repair notes) ----------
-    knowledge_dir: str = os.getenv("KNOWLEDGE_DIR", "/app/knowledge")
+    # Default: the knowledge/ folder next to the app package (/app/knowledge in the container,
+    # xeon6-server\api\knowledge when run natively on Windows).
+    knowledge_dir: str = os.getenv(
+        "KNOWLEDGE_DIR", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "knowledge"))
     rag_top_k: int = _int("RAG_TOP_K", 4)
 
     def resolved_db_path(self) -> str:
