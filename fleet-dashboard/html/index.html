@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fleet Insight · Vehicle Health</title>
+  <meta name="description" content="Fleet vehicle-health dashboard: OBD-II DTCs + oneDAL analytics + Gemma 2 9B diagnoses on Intel Xeon 6 / Core Ultra">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B1B2B'/%3E%3Cpath d='M7 20h18l-2-7H9z' fill='%234FB3FF'/%3E%3Ccircle cx='11' cy='22' r='2.5' fill='%23F5A623'/%3E%3Ccircle cx='21' cy='22' r='2.5' fill='%23F5A623'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#12283D"/><path d="M7 20h18l-2-7H9z" fill="#4FB3FF"/><circle cx="11" cy="22" r="2.5" fill="#F5A623"/><circle cx="21" cy="22" r="2.5" fill="#F5A623"/></svg>
+      <span id="brand-title">Fleet Insight</span>
+    </a>
+    <nav class="tabs" aria-label="Main">
+      <a href="#/" data-route="fleet">Fleet</a>
+      <a href="#/alerts" data-route="alerts">Alerts</a>
+      <a href="#/diagnoses" data-route="diagnoses">AI diagnoses</a>
+      <a href="#/work-orders" data-route="work-orders">Work orders</a>
+      <a href="#/platform" data-route="platform">Platform</a>
+    </nav>
+    <div class="topbar-right">
+      <input id="global-search" type="search" placeholder="Search VIN, name or DTC…" aria-label="Search vehicles">
+      <span id="profile-badge" class="badge" title="Server platform">—</span>
+      <span id="live" class="live off" title="Live updates (Server-Sent Events)"><i></i><b>Offline</b></span>
+    </div>
+  </header>
+
+  <main id="view" tabindex="-1"><div class="loading">Loading…</div></main>
+
+  <div id="toasts" aria-live="polite"></div>
+
+  <footer class="footer">
+    <span>OBD-II → oneDAL (Intel® Extension for Scikit-learn) → Gemma 2 9B Instruct (vLLM · oneDNN · AMX)</span>
+    <span id="talk-credit">Built for “From DTC Codes to Actionable Insights for Enterprise Vehicle Health Management with oneAPI” · Anish Kumar, Zinier · oneAPI DevSummit 2026 (UXL Foundation), 1 Dec 2026</span>
+  </footer>
+
+  <script src="charts.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+# Fleet Insight server for Intel Core Ultra (small fleets, depots, workshops)
+#   llm : Gemma 2 9B Instruct INT4 on OpenVINO Model Server, running on the integrated GPU
+#   api : the same API image as the Xeon 6 profile (oneDAL analytics on the CPU)
+#
+#   docker compose -f docker-compose.coreultra.yml up -d --build
+name: fleet-insight-edge
+
+services:
+  llm:
+    image: openvino/model_server:latest-gpu
+    container_name: fleet-ovms
+    command:
+      - "--source_model=OpenVINO/gemma-2-9b-it-int4-ov"
+      - "--model_repository_path=/models"
+      - "--model_name=gemma-2-9b-it"
+      - "--task=text_generation"
+      - "--target_device=GPU"          # use NPU or CPU here to try the other Core Ultra engines
+      - "--rest_port=8000"
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "${RENDER_GID:-110}"
+    volumes:
+      - ovms-models:/models
+    ports:
+      - "${VLLM_PORT:-8000}:8000"
+    restart: unless-stopped
+
+  api:
+    build: ./api
+    image: fleet-insight-api:1.0.0
+    container_name: fleet-api
+    environment:
+      SERVER_PROFILE: coreultra
+      SERVER_NAME: "Fleet Insight – Intel Core Ultra"
+      LLM_BASE_URL: http://llm:8000/v3
+      LLM_MODEL: gemma-2-9b-it
+      INGEST_API_KEY: ${INGEST_API_KEY:-}
+      READ_API_KEY: ${READ_API_KEY:-}
+      LLM_CONCURRENCY: 1
+      AUTO_DIAGNOSE: ${AUTO_DIAGNOSE:-true}
+    volumes:
+      - fleet-data:/data
+      - ./api/knowledge:/app/knowledge:ro
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on: [llm]
+    restart: unless-stopped
+
+volumes:
+  ovms-models:
+  fleet-data:

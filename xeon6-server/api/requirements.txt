@@ -1,0 +1,11 @@
+# Web layer
+starlette>=0.47
+uvicorn[standard]>=0.30
+pydantic>=2.7
+requests>=2.32
+
+# Classical ML on oneDAL: Intel(R) Extension for Scikit-learn pulls in a
+# compatible scikit-learn and the oneDAL runtime (daal) wheels.
+scikit-learn-intelex>=2025.0
+numpy>=1.26
+joblib>=1.4

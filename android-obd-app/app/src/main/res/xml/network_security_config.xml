@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The demo server usually runs on a LAN over plain HTTP (http://192.168.x.x:8080).
+     Cleartext is allowed so that works out of the box. For production, put the
+     server behind HTTPS and set cleartextTrafficPermitted="false". -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

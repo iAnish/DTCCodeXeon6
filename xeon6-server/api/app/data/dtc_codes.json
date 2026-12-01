@@ -1,0 +1,372 @@
+{
+ "B0001": {
+  "description": "Driver frontal stage 1 deployment control",
+  "category": "airbag",
+  "severity": 3
+ },
+ "C0035": {
+  "description": "Left front wheel speed sensor circuit",
+  "category": "chassis",
+  "severity": 2
+ },
+ "P0010": {
+  "description": "Intake camshaft position actuator circuit (Bank 1)",
+  "category": "valvetrain",
+  "severity": 2
+ },
+ "P0011": {
+  "description": "Intake camshaft position timing over-advanced or system performance (Bank 1)",
+  "category": "valvetrain",
+  "severity": 2
+ },
+ "P0016": {
+  "description": "Crankshaft position / camshaft position correlation (Bank 1, Sensor A)",
+  "category": "valvetrain",
+  "severity": 3
+ },
+ "P0068": {
+  "description": "MAP/MAF to throttle position correlation",
+  "category": "air_metering",
+  "severity": 2
+ },
+ "P0087": {
+  "description": "Fuel rail/system pressure too low",
+  "category": "fuel_delivery",
+  "severity": 3
+ },
+ "P0101": {
+  "description": "Mass air flow (MAF) sensor circuit range/performance",
+  "category": "air_metering",
+  "severity": 2
+ },
+ "P0102": {
+  "description": "Mass air flow (MAF) sensor circuit low",
+  "category": "air_metering",
+  "severity": 2
+ },
+ "P0103": {
+  "description": "Mass air flow (MAF) sensor circuit high",
+  "category": "air_metering",
+  "severity": 2
+ },
+ "P0106": {
+  "description": "Manifold absolute pressure (MAP) sensor circuit range/performance",
+  "category": "air_metering",
+  "severity": 2
+ },
+ "P0113": {
+  "description": "Intake air temperature sensor 1 circuit high",
+  "category": "sensor",
+  "severity": 1
+ },
+ "P0115": {
+  "description": "Engine coolant temperature sensor circuit",
+  "category": "cooling",
+  "severity": 2
+ },
+ "P0116": {
+  "description": "Engine coolant temperature sensor circuit range/performance",
+  "category": "cooling",
+  "severity": 2
+ },
+ "P0117": {
+  "description": "Engine coolant temperature sensor circuit low",
+  "category": "cooling",
+  "severity": 2
+ },
+ "P0118": {
+  "description": "Engine coolant temperature sensor circuit high",
+  "category": "cooling",
+  "severity": 2
+ },
+ "P0121": {
+  "description": "Throttle/pedal position sensor A circuit range/performance",
+  "category": "sensor",
+  "severity": 2
+ },
+ "P0122": {
+  "description": "Throttle/pedal position sensor A circuit low",
+  "category": "sensor",
+  "severity": 2
+ },
+ "P0125": {
+  "description": "Insufficient coolant temperature for closed-loop fuel control",
+  "category": "cooling",
+  "severity": 1
+ },
+ "P0128": {
+  "description": "Coolant thermostat: coolant temperature below thermostat regulating temperature",
+  "category": "cooling",
+  "severity": 1
+ },
+ "P0130": {
+  "description": "O2 sensor circuit (Bank 1, Sensor 1)",
+  "category": "o2_sensor",
+  "severity": 1
+ },
+ "P0131": {
+  "description": "O2 sensor circuit low voltage (Bank 1, Sensor 1)",
+  "category": "o2_sensor",
+  "severity": 1
+ },
+ "P0133": {
+  "description": "O2 sensor circuit slow response (Bank 1, Sensor 1)",
+  "category": "o2_sensor",
+  "severity": 1
+ },
+ "P0135": {
+  "description": "O2 sensor heater circuit (Bank 1, Sensor 1)",
+  "category": "o2_sensor",
+  "severity": 1
+ },
+ "P0141": {
+  "description": "O2 sensor heater circuit (Bank 1, Sensor 2)",
+  "category": "o2_sensor",
+  "severity": 1
+ },
+ "P0171": {
+  "description": "System too lean (Bank 1)",
+  "category": "lean",
+  "severity": 2
+ },
+ "P0172": {
+  "description": "System too rich (Bank 1)",
+  "category": "rich",
+  "severity": 2
+ },
+ "P0174": {
+  "description": "System too lean (Bank 2)",
+  "category": "lean",
+  "severity": 2
+ },
+ "P0175": {
+  "description": "System too rich (Bank 2)",
+  "category": "rich",
+  "severity": 2
+ },
+ "P0217": {
+  "description": "Engine coolant over-temperature condition",
+  "category": "cooling",
+  "severity": 3
+ },
+ "P0234": {
+  "description": "Turbocharger/supercharger A overboost condition",
+  "category": "boost",
+  "severity": 3
+ },
+ "P0299": {
+  "description": "Turbocharger/supercharger A underboost condition",
+  "category": "boost",
+  "severity": 2
+ },
+ "P0300": {
+  "description": "Random/multiple cylinder misfire detected",
+  "category": "misfire",
+  "severity": 3
+ },
+ "P0301": {
+  "description": "Cylinder 1 misfire detected",
+  "category": "misfire",
+  "severity": 3
+ },
+ "P0302": {
+  "description": "Cylinder 2 misfire detected",
+  "category": "misfire",
+  "severity": 3
+ },
+ "P0303": {
+  "description": "Cylinder 3 misfire detected",
+  "category": "misfire",
+  "severity": 3
+ },
+ "P0304": {
+  "description": "Cylinder 4 misfire detected",
+  "category": "misfire",
+  "severity": 3
+ },
+ "P0305": {
+  "description": "Cylinder 5 misfire detected",
+  "category": "misfire",
+  "severity": 3
+ },
+ "P0306": {
+  "description": "Cylinder 6 misfire detected",
+  "category": "misfire",
+  "severity": 3
+ },
+ "P0307": {
+  "description": "Cylinder 7 misfire detected",
+  "category": "misfire",
+  "severity": 3
+ },
+ "P0308": {
+  "description": "Cylinder 8 misfire detected",
+  "category": "misfire",
+  "severity": 3
+ },
+ "P0325": {
+  "description": "Knock sensor 1 circuit (Bank 1)",
+  "category": "sensor",
+  "severity": 2
+ },
+ "P0335": {
+  "description": "Crankshaft position sensor A circuit",
+  "category": "sensor",
+  "severity": 3
+ },
+ "P0340": {
+  "description": "Camshaft position sensor A circuit (Bank 1)",
+  "category": "sensor",
+  "severity": 2
+ },
+ "P0351": {
+  "description": "Ignition coil A primary/secondary circuit",
+  "category": "misfire",
+  "severity": 2
+ },
+ "P0401": {
+  "description": "Exhaust gas recirculation (EGR) A flow insufficient",
+  "category": "emissions",
+  "severity": 1
+ },
+ "P0420": {
+  "description": "Catalyst system efficiency below threshold (Bank 1)",
+  "category": "catalyst",
+  "severity": 2
+ },
+ "P0430": {
+  "description": "Catalyst system efficiency below threshold (Bank 2)",
+  "category": "catalyst",
+  "severity": 2
+ },
+ "P0440": {
+  "description": "Evaporative emission (EVAP) system",
+  "category": "evap",
+  "severity": 1
+ },
+ "P0442": {
+  "description": "EVAP system leak detected (small leak)",
+  "category": "evap",
+  "severity": 1
+ },
+ "P0455": {
+  "description": "EVAP system leak detected (large leak)",
+  "category": "evap",
+  "severity": 1
+ },
+ "P0456": {
+  "description": "EVAP system leak detected (very small leak)",
+  "category": "evap",
+  "severity": 1
+ },
+ "P0500": {
+  "description": "Vehicle speed sensor A",
+  "category": "sensor",
+  "severity": 2
+ },
+ "P0505": {
+  "description": "Idle air control system",
+  "category": "idle",
+  "severity": 1
+ },
+ "P0507": {
+  "description": "Idle air control system RPM higher than expected",
+  "category": "idle",
+  "severity": 1
+ },
+ "P0562": {
+  "description": "System voltage low",
+  "category": "charging",
+  "severity": 3
+ },
+ "P0563": {
+  "description": "System voltage high",
+  "category": "charging",
+  "severity": 2
+ },
+ "P0601": {
+  "description": "Internal control module memory checksum error",
+  "category": "module",
+  "severity": 3
+ },
+ "P0606": {
+  "description": "Control module processor",
+  "category": "module",
+  "severity": 3
+ },
+ "P0620": {
+  "description": "Generator control circuit",
+  "category": "charging",
+  "severity": 3
+ },
+ "P0622": {
+  "description": "Generator field F control circuit",
+  "category": "charging",
+  "severity": 3
+ },
+ "P0700": {
+  "description": "Transmission control system (MIL request)",
+  "category": "transmission",
+  "severity": 2
+ },
+ "P0715": {
+  "description": "Input/turbine speed sensor A circuit",
+  "category": "transmission",
+  "severity": 2
+ },
+ "P0741": {
+  "description": "Torque converter clutch solenoid circuit performance/stuck off",
+  "category": "transmission",
+  "severity": 2
+ },
+ "P0A80": {
+  "description": "Replace hybrid battery pack",
+  "category": "hv_battery",
+  "severity": 3
+ },
+ "P2002": {
+  "description": "Diesel particulate filter efficiency below threshold (Bank 1)",
+  "category": "dpf",
+  "severity": 2
+ },
+ "P20EE": {
+  "description": "SCR NOx catalyst efficiency below threshold (Bank 1)",
+  "category": "emissions",
+  "severity": 2
+ },
+ "P242F": {
+  "description": "Diesel particulate filter restriction: ash accumulation",
+  "category": "dpf",
+  "severity": 2
+ },
+ "P2463": {
+  "description": "Diesel particulate filter restriction: soot accumulation (Bank 1)",
+  "category": "dpf",
+  "severity": 2
+ },
+ "U0100": {
+  "description": "Lost communication with ECM/PCM A",
+  "category": "network",
+  "severity": 3
+ },
+ "U0101": {
+  "description": "Lost communication with TCM",
+  "category": "network",
+  "severity": 2
+ },
+ "U0121": {
+  "description": "Lost communication with ABS control module",
+  "category": "network",
+  "severity": 3
+ },
+ "U0140": {
+  "description": "Lost communication with body control module",
+  "category": "network",
+  "severity": 2
+ },
+ "U0155": {
+  "description": "Lost communication with instrument panel cluster control module",
+  "category": "network",
+  "severity": 1
+ }
+}

@@ -1,0 +1,73 @@
+# Fleet Insight server for Intel Xeon 6
+#   vllm : Gemma 2 9B Instruct on vLLM CPU (oneDNN + AMX, BF16)
+#   api  : ingest + oneDAL analytics (Intel Extension for Scikit-learn) + REST/SSE for the dashboard
+#
+#   cp .env.example .env   # add HF_TOKEN
+#   docker compose up -d --build
+name: fleet-insight
+
+services:
+  vllm:
+    image: vllm/vllm-openai-cpu:v0.26.0
+    container_name: fleet-vllm
+    entrypoint: ["vllm", "serve"]
+    command:
+      - "${LLM_HF_MODEL:-google/gemma-2-9b-it}"
+      - "--served-model-name=gemma-2-9b-it"
+      - "--dtype=bfloat16"            # BF16 matmuls run on AMX tiles via oneDNN
+      - "--max-model-len=8192"        # Gemma 2 context length
+      - "--max-num-seqs=${VLLM_MAX_NUM_SEQS:-8}"
+      - "--host=0.0.0.0"
+      - "--port=8000"
+    environment:
+      HF_TOKEN: ${HF_TOKEN:?set HF_TOKEN in .env}
+      VLLM_CPU_KVCACHE_SPACE: ${VLLM_CPU_KVCACHE_SPACE:-16}
+      VLLM_CPU_OMP_THREADS_BIND: ${VLLM_CPU_OMP_THREADS_BIND:-auto}
+      VLLM_CPU_NUM_OF_RESERVED_CPU: ${VLLM_CPU_NUM_OF_RESERVED_CPU:-2}
+      ONEDNN_VERBOSE: ${ONEDNN_VERBOSE:-0}
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    ports:
+      - "${VLLM_PORT:-8000}:8000"
+    shm_size: 8g
+    cap_add: [SYS_NICE]               # lets vLLM pin OpenMP threads / NUMA memory
+    security_opt: ["seccomp=unconfined"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 1200s             # first start downloads ~18 GB of weights
+
+  api:
+    build: ./api
+    image: fleet-insight-api:1.0.0
+    container_name: fleet-api
+    environment:
+      SERVER_PROFILE: xeon6
+      SERVER_NAME: "Fleet Insight – Intel Xeon 6"
+      LLM_BASE_URL: http://vllm:8000/v1
+      LLM_MODEL: gemma-2-9b-it
+      INGEST_API_KEY: ${INGEST_API_KEY:-}
+      READ_API_KEY: ${READ_API_KEY:-}
+      FEATURE_WINDOW_MIN: ${FEATURE_WINDOW_MIN:-30}
+      SCORE_INTERVAL_S: ${SCORE_INTERVAL_S:-10}
+      AUTO_DIAGNOSE: ${AUTO_DIAGNOSE:-true}
+      AUTO_DIAGNOSE_LEVELS: ${AUTO_DIAGNOSE_LEVELS:-warning,critical}
+      DIAGNOSE_COOLDOWN_MIN: ${DIAGNOSE_COOLDOWN_MIN:-30}
+      LLM_CONCURRENCY: ${LLM_CONCURRENCY:-2}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+    volumes:
+      - fleet-data:/data
+      - ./api/knowledge:/app/knowledge:ro   # add manuals / TSBs here, then POST /api/v1/knowledge/reload
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      vllm:
+        condition: service_started        # API serves rule-based diagnoses until the model is ready
+    restart: unless-stopped
+
+volumes:
+  hf-cache:
+  fleet-data:

@@ -1,0 +1,18 @@
+# Fleet Insight dashboard on its own (server running elsewhere).
+#   cp .env.example .env    # set API_UPSTREAM=http://<server-ip>:8080
+#   docker compose up -d --build
+name: fleet-dashboard
+
+services:
+  dashboard:
+    build: .
+    image: fleet-insight-dashboard:1.0.0
+    container_name: fleet-dashboard
+    environment:
+      API_UPSTREAM: ${API_UPSTREAM:-http://api:8080}
+      NGINX_RESOLVER: ${NGINX_RESOLVER:-127.0.0.11}
+      DASHBOARD_TITLE: ${DASHBOARD_TITLE:-Fleet Insight}
+      READ_API_KEY: ${READ_API_KEY:-}
+    ports:
+      - "${DASHBOARD_PORT:-3000}:80"
+    restart: unless-stopped

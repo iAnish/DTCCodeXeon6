@@ -1,0 +1,12 @@
+# Whole stack on one Intel Xeon 6 host: vLLM (Gemma 2 9B) + API + dashboard.
+#
+#   cp xeon6-server/.env.example .env     # add HF_TOKEN (and keys if you want auth)
+#   docker compose up -d --build
+#
+# Dashboard: http://<host>:3000     API: http://<host>:8080     vLLM: http://<host>:8000
+# Requires Docker Compose v2.20+ (for "include").
+include:
+  - path: xeon6-server/docker-compose.yml
+    env_file: .env
+  - path: fleet-dashboard/docker-compose.yml
+    env_file: .env
